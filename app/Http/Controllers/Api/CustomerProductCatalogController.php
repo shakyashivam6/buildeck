@@ -120,4 +120,81 @@ class CustomerProductCatalogController extends Controller
 
         return $this->successResponse('Product details and nearby vendors loaded.', $details);
     }
+
+    /**
+     * List nearby approved vendors for the Vendor Shop tab.
+     *
+     * GET /api/customer/vendors?lat=26.8467&long=80.9462&search=gupta
+     */
+    public function vendors(Request $request): JsonResponse
+    {
+        $coords = $this->resolveCoordinates($request);
+        $search = $request->string('search')->toString() ?: null;
+
+        $vendors = $this->catalogService->getVendorShopsList(
+            $coords['lat'] ?? null,
+            $coords['long'] ?? null,
+            $search
+        );
+
+        return $this->successResponse('Vendor shops fetched successfully.', [
+            'customer_location' => $coords,
+            'total_vendors' => count($vendors),
+            'vendors' => $vendors,
+        ]);
+    }
+
+    /**
+     * Get a specific vendor's shop and all their available products.
+     *
+     * GET /api/customer/vendors/{vendorId}/shop?lat=26.8467&long=80.9462&search=sugar&category_id=1
+     */
+    public function vendorShop(Request $request, int $vendorId): JsonResponse
+    {
+        $coords = $this->resolveCoordinates($request);
+        $categoryId = $request->integer('category_id') ?: null;
+        $search = $request->string('search')->toString() ?: null;
+
+        $shop = $this->catalogService->getVendorShopProducts(
+            $vendorId,
+            $coords['lat'] ?? null,
+            $coords['long'] ?? null,
+            $categoryId,
+            $search
+        );
+
+        if (! $shop) {
+            return $this->errorResponse('Vendor shop not found or not approved.', 404);
+        }
+
+        $shop['customer_location'] = $coords;
+
+        return $this->successResponse('Vendor shop products loaded successfully.', $shop);
+    }
+
+    /**
+     * Resolve customer coordinates from request query or authenticated user profile.
+     *
+     * @return array{lat: float, long: float}|null
+     */
+    protected function resolveCoordinates(Request $request): ?array
+    {
+        $coords = CustomerCatalogService::parseCoordinates(
+            $request->input('lat'),
+            $request->input('long'),
+            $request->input('latlong')
+        );
+
+        if (! $coords && $request->user()) {
+            $user = $request->user();
+            if ($user->lat !== null && $user->long !== null) {
+                $coords = [
+                    'lat' => (float) $user->lat,
+                    'long' => (float) $user->long,
+                ];
+            }
+        }
+
+        return $coords;
+    }
 }

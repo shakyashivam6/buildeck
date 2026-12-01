@@ -39,4 +39,9 @@ return [
         'api_key' => env('GOOGLE_MAPS_API_KEY'),
     ],
 
+    'firebase' => [
+        'credentials' => env('FIREBASE_CREDENTIALS', storage_path('app/firebase/buildeck-firebase-adminsdk.json')),
+        'project_id' => env('FIREBASE_PROJECT_ID', 'buildeck'),
+    ],
+
 ];

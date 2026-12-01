@@ -116,11 +116,10 @@ class CustomerCatalogService
             return [];
         }
 
-        // Fetch vendor products that are marked available and have positive stock
-        $vendorProducts = VendorProduct::with(['product.brand', 'product.baseUom', 'product.subCategory'])
+        // Fetch vendor products that are marked available
+        $vendorProducts = VendorProduct::with(['product.brand', 'product.subCategory'])
             ->whereIn('vendor_id', $vendorIds)
             ->where('is_available', true)
-            ->where('stock', '>', 0)
             ->when($search, function ($query, $term) {
                 $query->whereHas('product', function ($pQuery) use ($term) {
                     $pQuery->where('name', 'like', "%{$term}%")
@@ -184,7 +183,7 @@ class CustomerCatalogService
         $vendorMap = $vendors->keyBy('id');
         $vendorIds = $vendors->pluck('id')->all();
 
-        $vendorProducts = VendorProduct::with(['vendor', 'uomPrices'])
+        $vendorProducts = VendorProduct::with(['vendor', 'uomPrices.uom'])
             ->where('product_id', $productId)
             ->whereIn('vendor_id', $vendorIds)
             ->where('is_available', true)
@@ -197,8 +196,10 @@ class CustomerCatalogService
                 continue;
             }
 
+            $activeVendorUoms = $vp->uomPrices->where('is_active', true);
+
             // Check if loose sale is allowed in vendor UOM overrides or master UOM rules
-            $allowsLooseSale = $vp->uomPrices->contains('allow_loose_sale', true)
+            $allowsLooseSale = $activeVendorUoms->contains('allow_loose_sale', true)
                 || $product->uomPrices->contains('allow_loose_sale', true);
 
             $nearbyVendors[] = [
@@ -207,10 +208,25 @@ class CustomerCatalogService
                 'owner_name' => $vendor->owner_name,
                 'address' => $vendor->address,
                 'distance_km' => $vendor->distance_km ?? null,
-                'available_stock' => (float) $vp->stock,
-                'is_in_stock' => (float) $vp->stock > 0,
+                'is_in_stock' => (bool) $vp->is_available,
                 'starting_price' => round((float) $vp->amount, 2),
+                'mrp' => $vp->mrp ? round((float) $vp->mrp, 2) : null,
                 'allows_loose_sale' => (bool) $allowsLooseSale,
+                'variants' => $activeVendorUoms->map(fn ($up) => [
+                    'vendor_product_uom_id' => $up->id,
+                    'product_uom_price_id' => $up->product_uom_price_id,
+                    'uom_id' => $up->uom_id,
+                    'uom_name' => $up->uom?->name,
+                    'uom_symbol' => $up->uom?->symbol,
+                    'variant_label' => $up->variant_label,
+                    'selling_price' => round((float) $up->selling_price, 2),
+                    'mrp' => $up->mrp ? round((float) $up->mrp, 2) : null,
+                    'allow_loose_sale' => (bool) $up->allow_loose_sale,
+                    'min_order_qty' => (float) $up->min_order_qty,
+                    'step_qty' => (float) $up->step_qty,
+                    'pack_contain_qty' => $up->pack_contain_qty ? (float) $up->pack_contain_qty : null,
+                    'is_default' => (bool) $up->is_default_selling_unit,
+                ])->values(),
                 'rating' => 4.5,
             ];
         }
@@ -253,6 +269,157 @@ class CustomerCatalogService
                 'specifications' => $product->specifications,
             ],
             'nearby_vendors' => $nearbyVendors,
+        ];
+    }
+
+    /**
+     * Get list of nearby approved vendor shops for the Vendor Shop directory tab.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getVendorShopsList(
+        ?float $customerLat,
+        ?float $customerLong,
+        ?string $search = null
+    ): array {
+        $vendors = $this->getNearbyVendors($customerLat, $customerLong);
+
+        if ($search) {
+            $term = mb_strtolower($search);
+            $vendors = $vendors->filter(function ($vendor) use ($term) {
+                return str_contains(mb_strtolower((string) $vendor->vendor_name), $term)
+                    || str_contains(mb_strtolower((string) $vendor->owner_name), $term)
+                    || str_contains(mb_strtolower((string) $vendor->address), $term);
+            })->values();
+        }
+
+        $vendorIds = $vendors->pluck('id')->all();
+        $productCounts = empty($vendorIds)
+            ? collect()
+            : VendorProduct::whereIn('vendor_id', $vendorIds)
+                ->where('is_available', true)
+                ->whereHas('product', fn ($q) => $q->where('is_active', true))
+                ->selectRaw('vendor_id, COUNT(*) as total')
+                ->groupBy('vendor_id')
+                ->pluck('total', 'vendor_id');
+
+        return $vendors->map(function ($vendor) use ($productCounts) {
+            return [
+                'id' => $vendor->id,
+                'vendor_name' => $vendor->vendor_name,
+                'owner_name' => $vendor->owner_name,
+                'address' => $vendor->address,
+                'shop_banner_url' => $vendor->shop_banner_url,
+                'distance_km' => $vendor->distance_km ?? null,
+                'available_products_count' => (int) ($productCounts->get($vendor->id) ?? 0),
+                'rating' => 4.5,
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * Get Vendor Shop details along with all available products and active variants.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getVendorShopProducts(
+        int $vendorId,
+        ?float $customerLat,
+        ?float $customerLong,
+        ?int $categoryId = null,
+        ?string $search = null
+    ): ?array {
+        $vendor = VendorProfile::where('status', 'approved')->find($vendorId);
+        if (! $vendor) {
+            return null;
+        }
+
+        $distanceKm = null;
+        if ($customerLat !== null && $customerLong !== null && $vendor->lat !== null && $vendor->long !== null) {
+            $distanceKm = self::haversineDistance(
+                $customerLat,
+                $customerLong,
+                (float) $vendor->lat,
+                (float) $vendor->long
+            );
+        }
+
+        $vendorProducts = VendorProduct::with([
+            'product.brand',
+            'product.subCategory.category',
+            'product.uomPrices.uom',
+            'uomPrices.uom',
+        ])
+            ->where('vendor_id', $vendor->id)
+            ->where('is_available', true)
+            ->whereHas('product', function ($pQuery) use ($search, $categoryId) {
+                $pQuery->where('is_active', true);
+
+                if ($search) {
+                    $pQuery->where(function ($sub) use ($search) {
+                        $sub->where('name', 'like', "%{$search}%")
+                            ->orWhereHas('brand', fn ($b) => $b->where('name', 'like', "%{$search}%"));
+                    });
+                }
+
+                if ($categoryId) {
+                    $pQuery->whereHas('subCategory', fn ($sc) => $sc->where('category_id', $categoryId));
+                }
+            })
+            ->get();
+
+        $products = $vendorProducts->map(function (VendorProduct $vp) {
+            $product = $vp->product;
+            $activeVendorUoms = $vp->uomPrices->where('is_active', true);
+            $variants = $activeVendorUoms->isNotEmpty() ? $activeVendorUoms : $product->uomPrices;
+
+            return [
+                'vendor_product_id' => $vp->id,
+                'product_id' => $product->id,
+                'name' => $product->name,
+                'brand_name' => $product->brand?->name ?? '',
+                'category' => $product->subCategory?->category?->name,
+                'sub_category' => $product->subCategory?->name,
+                'cover_image_url' => $product->cover_image_url,
+                'starting_price' => round((float) $vp->amount, 2),
+                'mrp' => $vp->mrp ? round((float) $vp->mrp, 2) : null,
+                'is_in_stock' => true,
+                'allows_loose_sale' => (bool) $variants->contains('allow_loose_sale', true),
+                'variants' => $variants->map(function ($up) {
+                    $isVendorUom = $up instanceof \App\Models\VendorProductUom;
+
+                    return [
+                        'vendor_product_uom_id' => $isVendorUom ? $up->id : null,
+                        'product_uom_price_id' => $isVendorUom ? $up->product_uom_price_id : $up->id,
+                        'uom_id' => $up->uom_id,
+                        'uom_name' => $up->uom?->name,
+                        'uom_symbol' => $up->uom?->symbol,
+                        'variant_label' => $up->variant_label,
+                        'selling_price' => round((float) $up->selling_price, 2),
+                        'mrp' => $up->mrp ? round((float) $up->mrp, 2) : null,
+                        'allow_loose_sale' => (bool) $up->allow_loose_sale,
+                        'min_order_qty' => (float) $up->min_order_qty,
+                        'step_qty' => (float) $up->step_qty,
+                        'pack_contain_qty' => $up->pack_contain_qty ? (float) $up->pack_contain_qty : null,
+                        'is_default' => (bool) $up->is_default_selling_unit,
+                    ];
+                })->values(),
+            ];
+        })->values()->all();
+
+        return [
+            'vendor' => [
+                'id' => $vendor->id,
+                'vendor_name' => $vendor->vendor_name,
+                'owner_name' => $vendor->owner_name,
+                'address' => $vendor->address,
+                'mobile' => $vendor->mobile,
+                'shop_banner_url' => $vendor->shop_banner_url,
+                'distance_km' => $distanceKm,
+                'rating' => 4.5,
+            ],
+            'total_products' => count($products),
+            'products' => $products,
         ];
     }
 }

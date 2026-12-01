@@ -102,150 +102,87 @@ class VendorProductStockManagementTest extends TestCase
             ]);
     }
 
-    public function test_vendor_can_add_product_to_inventory_with_opening_stock_and_ledger(): void
+    public function test_vendor_can_add_product_with_multiple_same_uom_variants_and_mrp(): void
     {
         Sanctum::actingAs($this->vendorUser);
 
+        $uom = $this->product->baseUom;
+
         $response = $this->postJson('/api/vendor/products/add-to-inventory', [
             'product_id' => $this->product->id,
-            'stock' => 50.0,
-            'amount' => 380.00,
-            'mrp' => 410.00,
-            'min_order_qty' => 1.0,
-            'notes' => 'Opening stock for Diwali season',
+            'is_available' => true,
+            'pricing_matrix' => [
+                [
+                    'uom_id' => $uom->id,
+                    'variant_label' => '1 Kg Pack',
+                    'conversion_factor' => 1,
+                    'selling_price' => 45.00,
+                    'mrp' => 50.00,
+                    'allow_loose_sale' => false,
+                    'is_default_selling_unit' => true,
+                    'is_active' => true,
+                ],
+                [
+                    'uom_id' => $uom->id,
+                    'variant_label' => '5 Kg Pack',
+                    'conversion_factor' => 5,
+                    'selling_price' => 210.00,
+                    'mrp' => 240.00,
+                    'allow_loose_sale' => false,
+                    'is_default_selling_unit' => false,
+                    'is_active' => true,
+                ],
+            ],
         ]);
 
         $response->assertStatus(201)
             ->assertJsonPath('res', 'success')
-            ->assertJsonPath('data.stock', 50)
-            ->assertJsonPath('data.amount', 380);
+            ->assertJsonPath('data.amount', 45)
+            ->assertJsonPath('data.mrp', 50)
+            ->assertJsonPath('data.variants_count', 2);
 
-        // Verify VendorProduct in DB
         $this->assertDatabaseHas('vendor_products', [
             'vendor_id' => $this->vendorProfile->id,
             'product_id' => $this->product->id,
-            'stock' => 50.0,
-            'amount' => 380.00,
+            'amount' => 45.00,
+            'mrp' => 50.00,
             'is_available' => true,
         ]);
 
-        // Verify Stock Ledger opening entry
-        $this->assertDatabaseHas('vendor_stock_ledgers', [
-            'vendor_id' => $this->vendorProfile->id,
-            'product_id' => $this->product->id,
-            'transaction_type' => 'opening_stock',
-            'flow' => 'inward',
-            'quantity' => 50.0,
-            'balance_before' => 0.0,
-            'balance_after' => 50.0,
+        $this->assertDatabaseHas('vendor_product_uoms', [
+            'variant_label' => '1 Kg Pack',
+            'selling_price' => 45.00,
+        ]);
+
+        $this->assertDatabaseHas('vendor_product_uoms', [
+            'variant_label' => '5 Kg Pack',
+            'selling_price' => 210.00,
         ]);
     }
 
-    public function test_vendor_can_update_amount_and_perform_audit_stock_adjustment(): void
+    public function test_vendor_can_update_amount_mrp_and_availability(): void
     {
         Sanctum::actingAs($this->vendorUser);
 
-        // Add product first
         $vendorProduct = VendorProduct::create([
             'vendor_id' => $this->vendorProfile->id,
             'product_id' => $this->product->id,
-            'stock' => 50.0,
+            'stock' => 0,
             'amount' => 380.00,
             'is_available' => true,
         ]);
 
         $response = $this->putJson("/api/vendor/products/{$vendorProduct->id}/update", [
             'amount' => 395.00,
-            'stock' => 45.0, // Reduced by 5 due to audit
-            'reason' => 'Physical count adjustment',
+            'mrp' => 420.00,
+            'is_available' => false,
         ]);
 
         $response->assertStatus(200)
             ->assertJsonPath('res', 'success')
             ->assertJsonPath('data.amount', 395)
-            ->assertJsonPath('data.stock', 45);
-
-        // Verify ledger recorded manual_audit_adjustment
-        $this->assertDatabaseHas('vendor_stock_ledgers', [
-            'vendor_product_id' => $vendorProduct->id,
-            'transaction_type' => 'manual_audit_adjustment',
-            'flow' => 'outward',
-            'quantity' => 5.0,
-            'balance_before' => 50.0,
-            'balance_after' => 45.0,
-        ]);
-    }
-
-    public function test_vendor_can_add_quick_inward_stock(): void
-    {
-        Sanctum::actingAs($this->vendorUser);
-
-        $vendorProduct = VendorProduct::create([
-            'vendor_id' => $this->vendorProfile->id,
-            'product_id' => $this->product->id,
-            'stock' => 20.0,
-            'amount' => 380.00,
-            'is_available' => true,
-        ]);
-
-        $response = $this->postJson("/api/vendor/products/{$vendorProduct->id}/add-stock", [
-            'quantity_to_add' => 80.0,
-            'challan_or_invoice_no' => 'CHALLAN-991',
-            'notes' => 'Received from manufacturer truck',
-        ]);
-
-        $response->assertStatus(200)
-            ->assertJsonPath('res', 'success')
-            ->assertJsonPath('data.added_quantity', 80)
-            ->assertJsonPath('data.current_stock', 100);
-
-        $this->assertDatabaseHas('vendor_products', [
-            'id' => $vendorProduct->id,
-            'stock' => 100.0,
-        ]);
-
-        $this->assertDatabaseHas('vendor_stock_ledgers', [
-            'vendor_product_id' => $vendorProduct->id,
-            'transaction_type' => 'stock_inward',
-            'flow' => 'inward',
-            'quantity' => 80.0,
-            'balance_before' => 20.0,
-            'balance_after' => 100.0,
-            'reference_no' => 'CHALLAN-991',
-        ]);
-    }
-
-    public function test_vendor_can_view_stock_ledger_passbook(): void
-    {
-        Sanctum::actingAs($this->vendorUser);
-
-        $vendorProduct = VendorProduct::create([
-            'vendor_id' => $this->vendorProfile->id,
-            'product_id' => $this->product->id,
-            'stock' => 100.0,
-            'amount' => 380.00,
-            'is_available' => true,
-        ]);
-
-        VendorStockLedger::create([
-            'vendor_id' => $this->vendorProfile->id,
-            'vendor_product_id' => $vendorProduct->id,
-            'product_id' => $this->product->id,
-            'transaction_type' => 'opening_stock',
-            'flow' => 'inward',
-            'quantity' => 100.0,
-            'balance_before' => 0.0,
-            'balance_after' => 100.0,
-            'reference_no' => 'OPENING',
-            'remarks' => 'Initial',
-        ]);
-
-        $response = $this->getJson("/api/vendor/products/{$vendorProduct->id}/stock-ledger");
-
-        $response->assertStatus(200)
-            ->assertJsonPath('res', 'success')
-            ->assertJsonPath('data.current_stock', 100)
-            ->assertJsonCount(1, 'data.transactions.data');
+            ->assertJsonPath('data.mrp', 420)
+            ->assertJsonPath('data.is_available', false);
     }
 
     public function test_customer_can_fetch_multi_uom_pricing_modal_options(): void
@@ -268,7 +205,7 @@ class VendorProductStockManagementTest extends TestCase
                 'data' => [
                     'product_id',
                     'product_name',
-                    'vendor' => ['id', 'vendor_name', 'available_stock'],
+                    'vendor' => ['id', 'vendor_name', 'is_available'],
                     'options' => [
                         '*' => [
                             'type',
@@ -283,46 +220,22 @@ class VendorProductStockManagementTest extends TestCase
             ]);
     }
 
-    public function test_customer_can_add_item_to_cart_with_stock_validation(): void
+    public function test_customer_can_add_item_to_cart_without_stock_quantity_limit(): void
     {
         Sanctum::actingAs($this->customerUser);
 
-        // Vendor has 10 units in stock
         VendorProduct::create([
             'vendor_id' => $this->vendorProfile->id,
             'product_id' => $this->product->id,
-            'stock' => 10.0,
+            'stock' => 0,
             'amount' => 380.00,
             'is_available' => true,
         ]);
 
         $uom = $this->product->baseUom;
 
-        // 1. Successful add to cart (2 units <= 10 units)
+        // 1. Successful add to cart even when stock column is 0 (controlled by is_available)
         $response = $this->postJson('/api/customer/cart/add', [
-            'vendor_id' => $this->vendorProfile->id,
-            'product_id' => $this->product->id,
-            'uom_id' => $uom->id,
-            'purchase_type' => 'package',
-            'quantity' => 2.0,
-        ]);
-
-        $response->assertStatus(201)
-            ->assertJsonPath('res', 'success')
-            ->assertJsonPath('data.quantity', 2)
-            ->assertJsonPath('data.unit_price', 380)
-            ->assertJsonPath('data.total_price', 760);
-
-        $this->assertDatabaseHas('cart_items', [
-            'user_id' => $this->customerUser->id,
-            'vendor_id' => $this->vendorProfile->id,
-            'product_id' => $this->product->id,
-            'quantity' => 2.0,
-            'total_price' => 760.00,
-        ]);
-
-        // 2. Insufficient stock failure (requesting 50 units when vendor only has 10)
-        $failResponse = $this->postJson('/api/customer/cart/add', [
             'vendor_id' => $this->vendorProfile->id,
             'product_id' => $this->product->id,
             'uom_id' => $uom->id,
@@ -330,9 +243,19 @@ class VendorProductStockManagementTest extends TestCase
             'quantity' => 50.0,
         ]);
 
-        $failResponse->assertStatus(400)
-            ->assertJsonPath('res', 'error')
-            ->assertJsonPath('data.available_stock', 10);
+        $response->assertStatus(201)
+            ->assertJsonPath('res', 'success')
+            ->assertJsonPath('data.quantity', 50)
+            ->assertJsonPath('data.unit_price', 380)
+            ->assertJsonPath('data.total_price', 19000);
+
+        $this->assertDatabaseHas('cart_items', [
+            'user_id' => $this->customerUser->id,
+            'vendor_id' => $this->vendorProfile->id,
+            'product_id' => $this->product->id,
+            'quantity' => 50.0,
+            'total_price' => 19000.00,
+        ]);
     }
 
     public function test_customer_can_view_and_delete_cart_items(): void
@@ -414,7 +337,80 @@ class VendorProductStockManagementTest extends TestCase
                 'res',
                 'msg',
                 'token_type',
-                'data' => ['product_id', 'stock', 'amount'],
+                'data' => ['product_id', 'amount'],
             ]);
+    }
+
+    public function test_customer_receives_multi_vendor_delivery_warning_with_previous_vendor_shop_link(): void
+    {
+        Sanctum::actingAs($this->customerUser);
+
+        $secondVendorUser = User::factory()->create([
+            'mobile' => '9876500001',
+            'role' => 'vendor',
+            'status' => 'approved',
+        ]);
+        $secondVendor = VendorProfile::create([
+            'user_id' => $secondVendorUser->id,
+            'vendor_name' => 'Second Hardware Store',
+            'owner_name' => 'Suresh',
+            'email' => $secondVendorUser->email,
+            'mobile' => '9876500001',
+            'address' => 'Alambagh, Lucknow',
+            'state_id' => $this->vendorProfile->state_id,
+            'city_id' => $this->vendorProfile->city_id,
+            'status' => 'approved',
+        ]);
+
+        VendorProduct::create([
+            'vendor_id' => $this->vendorProfile->id,
+            'product_id' => $this->product->id,
+            'stock' => 0,
+            'amount' => 380.00,
+            'is_available' => true,
+        ]);
+
+        VendorProduct::create([
+            'vendor_id' => $secondVendor->id,
+            'product_id' => $this->product->id,
+            'stock' => 0,
+            'amount' => 390.00,
+            'is_available' => true,
+        ]);
+
+        $uom = $this->product->baseUom;
+
+        // 1. Add from first vendor -> no multi-vendor warning
+        $firstRes = $this->postJson('/api/customer/cart/add', [
+            'vendor_id' => $this->vendorProfile->id,
+            'product_id' => $this->product->id,
+            'uom_id' => $uom->id,
+            'purchase_type' => 'package',
+            'quantity' => 1,
+        ]);
+
+        $firstRes->assertStatus(201)
+            ->assertJsonPath('data.multi_vendor_warning', null);
+
+        // 2. Add from second vendor -> multi-vendor warning with link to previous vendor shop
+        $secondRes = $this->postJson('/api/customer/cart/add', [
+            'vendor_id' => $secondVendor->id,
+            'product_id' => $this->product->id,
+            'uom_id' => $uom->id,
+            'purchase_type' => 'package',
+            'quantity' => 1,
+        ]);
+
+        $secondRes->assertStatus(201)
+            ->assertJsonPath('data.multi_vendor_warning.has_multiple_vendors', true)
+            ->assertJsonPath('data.multi_vendor_warning.vendor_count', 2)
+            ->assertJsonPath('data.multi_vendor_warning.previous_vendor.vendor_id', $this->vendorProfile->id)
+            ->assertJsonPath('data.multi_vendor_warning.previous_vendor.shop_api_url', "/api/customer/vendors/{$this->vendorProfile->id}/shop");
+
+        // 3. Get cart also includes the warning
+        $cartRes = $this->getJson('/api/customer/cart');
+        $cartRes->assertStatus(200)
+            ->assertJsonPath('data.multi_vendor_warning.has_multiple_vendors', true)
+            ->assertJsonPath('data.multi_vendor_warning.vendor_count', 2);
     }
 }

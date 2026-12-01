@@ -50,10 +50,8 @@ class VendorStockController extends Controller
 
         if ($request->filled('status')) {
             if ($request->string('status') === 'in_stock') {
-                $productsQuery->where('stock', '>', 0);
-            } elseif ($request->string('status') === 'out_of_stock') {
-                $productsQuery->where('stock', '<=', 0);
-            } elseif ($request->string('status') === 'hidden') {
+                $productsQuery->where('is_available', true);
+            } elseif (in_array($request->string('status')->toString(), ['out_of_stock', 'hidden'], true)) {
                 $productsQuery->where('is_available', false);
             }
         }
@@ -113,21 +111,22 @@ class VendorStockController extends Controller
     }
 
     /**
-     * Assign / Add product to a vendor with initial stock and price.
+     * Assign / Add product to a vendor with selected variants, selling price and MRP.
      */
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'vendor_id' => ['required', 'exists:vendor_profiles,id'],
             'product_id' => ['required', 'exists:products,id'],
-            'stock' => ['required', 'numeric', 'min:0'],
-            'stock_uom_id' => ['nullable', 'exists:units_of_measure,id'],
+            'is_available' => ['nullable', 'boolean'],
             'amount' => ['nullable', 'numeric', 'min:0.01'],
             'mrp' => ['nullable', 'numeric', 'min:0'],
             'min_order_qty' => ['nullable', 'numeric', 'min:0.01'],
             'notes' => ['nullable', 'string', 'max:255'],
             'pricing_matrix' => ['nullable', 'array'],
+            'pricing_matrix.*.product_uom_price_id' => ['nullable', 'exists:product_uom_prices,id'],
             'pricing_matrix.*.uom_id' => ['required_with:pricing_matrix', 'exists:units_of_measure,id'],
+            'pricing_matrix.*.variant_label' => ['nullable', 'string', 'max:120'],
             'pricing_matrix.*.conversion_factor' => ['required_with:pricing_matrix', 'numeric', 'min:0.0001'],
             'pricing_matrix.*.selling_price' => ['required_with:pricing_matrix', 'numeric', 'min:0.01'],
             'pricing_matrix.*.mrp' => ['nullable', 'numeric', 'min:0'],
@@ -136,6 +135,7 @@ class VendorStockController extends Controller
             'pricing_matrix.*.step_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.pack_contain_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.is_default_selling_unit' => ['nullable', 'boolean'],
+            'pricing_matrix.*.is_active' => ['nullable', 'boolean'],
         ]);
 
         $existing = VendorProduct::withTrashed()
@@ -144,34 +144,18 @@ class VendorStockController extends Controller
             ->first();
 
         if ($existing && ! $existing->trashed()) {
-            return back()->with('error', 'This product is already assigned to this vendor. Please update its stock or price.');
+            return back()->with('error', 'This product is already assigned to this vendor. Please update its variants or prices.');
         }
 
-        $product = Product::with(['baseUom', 'uomPrices'])->findOrFail($validated['product_id']);
-        $rawStock = (float) $validated['stock'];
-        $baseStock = $rawStock;
+        $product = Product::with(['uomPrices'])->findOrFail($validated['product_id']);
+        $isAvailable = $validated['is_available'] ?? true;
 
-        // If initial stock was entered in a non-base UOM, convert it to base UOM
-        if (! empty($validated['stock_uom_id']) && (int) $validated['stock_uom_id'] !== (int) $product->base_uom_id) {
-            $conversionFactor = 1.0000;
-            if (! empty($validated['pricing_matrix'])) {
-                foreach ($validated['pricing_matrix'] as $row) {
-                    if ((int) $row['uom_id'] === (int) $validated['stock_uom_id']) {
-                        $conversionFactor = (float) $row['conversion_factor'];
-                        break;
-                    }
-                }
-            } else {
-                $masterPrice = $product->uomPrices->firstWhere('uom_id', $validated['stock_uom_id']);
-                if ($masterPrice) {
-                    $conversionFactor = (float) $masterPrice->conversion_factor;
-                }
-            }
-            $baseStock = round($rawStock * $conversionFactor, 4);
-        }
+        // Filter to active/selected variants if pricing_matrix is provided
+        $pricingMatrix = collect($validated['pricing_matrix'] ?? [])
+            ->filter(fn (array $row) => $row['is_active'] ?? true)
+            ->values()
+            ->all();
 
-        // Determine default selling amount and MRP
-        $pricingMatrix = $validated['pricing_matrix'] ?? [];
         if (! empty($pricingMatrix)) {
             $defaultRow = collect($pricingMatrix)->firstWhere('is_default_selling_unit', true) ?? $pricingMatrix[0];
             $amount = (float) $defaultRow['selling_price'];
@@ -186,43 +170,44 @@ class VendorStockController extends Controller
         DB::transaction(function () use (
             $existing,
             $validated,
-            $baseStock,
+            $isAvailable,
             $amount,
             $mrp,
             $minOrderQty,
             $pricingMatrix,
-            $product,
-            $request
+            $product
         ) {
             if ($existing && $existing->trashed()) {
                 $existing->restore();
                 $existing->update([
-                    'stock' => $baseStock,
+                    'stock' => 0,
                     'amount' => $amount,
                     'mrp' => $mrp,
                     'min_order_qty' => $minOrderQty,
-                    'is_available' => $baseStock > 0,
+                    'is_available' => $isAvailable,
                 ]);
                 $vendorProduct = $existing;
             } else {
                 $vendorProduct = VendorProduct::create([
                     'vendor_id' => $validated['vendor_id'],
                     'product_id' => $validated['product_id'],
-                    'stock' => $baseStock,
+                    'stock' => 0,
                     'amount' => $amount,
                     'mrp' => $mrp,
                     'min_order_qty' => $minOrderQty,
-                    'is_available' => $baseStock > 0,
+                    'is_available' => $isAvailable,
                 ]);
             }
 
-            // Sync Vendor Product UOMs
+            // Sync Vendor Product UOM Variants
             if (! empty($pricingMatrix)) {
                 $vendorProduct->uomPrices()->delete();
                 foreach ($pricingMatrix as $pRow) {
                     VendorProductUom::create([
                         'vendor_product_id' => $vendorProduct->id,
+                        'product_uom_price_id' => $pRow['product_uom_price_id'] ?? null,
                         'uom_id' => $pRow['uom_id'],
+                        'variant_label' => $pRow['variant_label'] ?? null,
                         'conversion_factor' => $pRow['conversion_factor'],
                         'selling_price' => $pRow['selling_price'],
                         'mrp' => ! empty($pRow['mrp']) ? $pRow['mrp'] : null,
@@ -234,51 +219,44 @@ class VendorStockController extends Controller
                         'is_active' => true,
                     ]);
                 }
-            } else {
-                VendorProductUom::updateOrCreate(
-                    [
-                        'vendor_product_id' => $vendorProduct->id,
-                        'uom_id' => $product->base_uom_id,
-                    ],
-                    [
-                        'conversion_factor' => 1.0000,
-                        'selling_price' => $amount,
-                        'mrp' => $mrp,
-                        'allow_loose_sale' => true,
-                        'min_order_qty' => $minOrderQty,
-                        'step_qty' => 1.00,
-                        'is_default_selling_unit' => true,
-                        'is_active' => true,
-                    ]
-                );
-            }
-
-            if ($baseStock > 0) {
-                VendorStockService::initializeOpeningStock(
-                    $vendorProduct,
-                    $baseStock,
-                    $validated['notes'] ?? 'Assigned by Admin with initial stock',
-                    $request->user()->id
-                );
+            } elseif ($product->uomPrices->isNotEmpty()) {
+                $defaultMaster = $product->uomPrices->firstWhere('is_default_selling_unit', true) ?? $product->uomPrices->first();
+                VendorProductUom::create([
+                    'vendor_product_id' => $vendorProduct->id,
+                    'product_uom_price_id' => $defaultMaster->id,
+                    'uom_id' => $defaultMaster->uom_id,
+                    'variant_label' => $defaultMaster->variant_label,
+                    'conversion_factor' => $defaultMaster->conversion_factor,
+                    'selling_price' => $amount ?: $defaultMaster->selling_price,
+                    'mrp' => $mrp ?? $defaultMaster->mrp,
+                    'allow_loose_sale' => $defaultMaster->allow_loose_sale,
+                    'min_order_qty' => $minOrderQty,
+                    'step_qty' => $defaultMaster->step_qty,
+                    'pack_contain_qty' => $defaultMaster->pack_contain_qty,
+                    'is_default_selling_unit' => true,
+                    'is_active' => true,
+                ]);
             }
         });
 
-        return back()->with('success', 'Product assigned to vendor with packaging & UOM pricing matrix successfully.');
+        return back()->with('success', 'Product assigned to vendor with selected variants and pricing successfully.');
     }
 
     /**
-     * Update vendor product price and perform audit stock adjustment.
+     * Update vendor product variants, selling prices, MRP and availability.
      */
     public function update(Request $request, VendorProduct $vendorProduct): RedirectResponse
     {
         $validated = $request->validate([
             'amount' => ['required_without:pricing_matrix', 'nullable', 'numeric', 'min:0.01'],
             'mrp' => ['nullable', 'numeric', 'min:0'],
-            'stock' => ['nullable', 'numeric', 'min:0'],
+            'is_available' => ['nullable', 'boolean'],
             'min_order_qty' => ['nullable', 'numeric', 'min:0.01'],
             'reason' => ['nullable', 'string', 'max:255'],
             'pricing_matrix' => ['nullable', 'array'],
+            'pricing_matrix.*.product_uom_price_id' => ['nullable', 'exists:product_uom_prices,id'],
             'pricing_matrix.*.uom_id' => ['required_with:pricing_matrix', 'exists:units_of_measure,id'],
+            'pricing_matrix.*.variant_label' => ['nullable', 'string', 'max:120'],
             'pricing_matrix.*.conversion_factor' => ['required_with:pricing_matrix', 'numeric', 'min:0.0001'],
             'pricing_matrix.*.selling_price' => ['required_with:pricing_matrix', 'numeric', 'min:0.01'],
             'pricing_matrix.*.mrp' => ['nullable', 'numeric', 'min:0'],
@@ -287,23 +265,30 @@ class VendorStockController extends Controller
             'pricing_matrix.*.step_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.pack_contain_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.is_default_selling_unit' => ['nullable', 'boolean'],
+            'pricing_matrix.*.is_active' => ['nullable', 'boolean'],
         ]);
 
         try {
-            DB::transaction(function () use ($validated, $vendorProduct, $request) {
-                $pricingMatrix = $validated['pricing_matrix'] ?? null;
+            DB::transaction(function () use ($validated, $vendorProduct) {
+                $pricingMatrix = collect($validated['pricing_matrix'] ?? [])
+                    ->filter(fn (array $row) => $row['is_active'] ?? true)
+                    ->values()
+                    ->all();
+
                 if (! empty($pricingMatrix)) {
                     $defaultRow = collect($pricingMatrix)->firstWhere('is_default_selling_unit', true) ?? $pricingMatrix[0];
                     $vendorProduct->amount = (float) $defaultRow['selling_price'];
                     $vendorProduct->mrp = ! empty($defaultRow['mrp']) ? (float) $defaultRow['mrp'] : null;
                     $vendorProduct->min_order_qty = ! empty($defaultRow['min_order_qty']) ? (float) $defaultRow['min_order_qty'] : 1.00;
 
-                    // Sync UOMs
+                    // Sync UOM Variants
                     $vendorProduct->uomPrices()->delete();
                     foreach ($pricingMatrix as $pRow) {
                         VendorProductUom::create([
                             'vendor_product_id' => $vendorProduct->id,
+                            'product_uom_price_id' => $pRow['product_uom_price_id'] ?? null,
                             'uom_id' => $pRow['uom_id'],
+                            'variant_label' => $pRow['variant_label'] ?? null,
                             'conversion_factor' => $pRow['conversion_factor'],
                             'selling_price' => $pRow['selling_price'],
                             'mrp' => ! empty($pRow['mrp']) ? $pRow['mrp'] : null,
@@ -327,25 +312,17 @@ class VendorStockController extends Controller
                     }
                 }
 
-                $vendorProduct->save();
-
-                if (isset($validated['stock'])) {
-                    $targetStock = (float) $validated['stock'];
-                    if (round($targetStock, 2) !== round((float) $vendorProduct->stock, 2)) {
-                        VendorStockService::adjustToTargetStock(
-                            $vendorProduct->id,
-                            $targetStock,
-                            $validated['reason'] ?? 'Stock adjusted by Admin',
-                            $request->user()->id
-                        );
-                    }
+                if (isset($validated['is_available'])) {
+                    $vendorProduct->is_available = (bool) $validated['is_available'];
                 }
+
+                $vendorProduct->save();
             });
         } catch (Exception $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Vendor stock and price updated successfully.');
+        return back()->with('success', 'Vendor product variants and prices updated successfully.');
     }
 
     /**

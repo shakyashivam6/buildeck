@@ -34,6 +34,7 @@ use Spatie\Permission\Traits\HasRoles;
     'zip',
     'lat',
     'long',
+    'fcm_token',
 ])]
 #[Hidden(['password', 'remember_token', 'otp'])]
 class User extends Authenticatable
@@ -63,6 +64,14 @@ class User extends Authenticatable
     public function city(): BelongsTo
     {
         return $this->belongsTo(Location::class, 'city_id');
+    }
+
+    /**
+     * Route notifications for the FCM channel.
+     */
+    public function routeNotificationForFcm(): ?string
+    {
+        return $this->fcm_token;
     }
 
     protected static function booted(): void

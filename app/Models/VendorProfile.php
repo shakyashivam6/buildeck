@@ -19,6 +19,7 @@ class VendorProfile extends Model
         'email',
         'mobile',
         'address',
+        'shop_banner',
         'state_id',
         'city_id',
         'pincode',
@@ -34,6 +35,31 @@ class VendorProfile extends Model
         'bussiness_certificate_doc',
         'status',
     ];
+
+    /**
+     * The accessors to append to the model's array form.
+     *
+     * @var list<string>
+     */
+    protected $appends = [
+        'shop_banner_url',
+    ];
+
+    /**
+     * Full URL for the vendor shop banner image.
+     */
+    public function getShopBannerUrlAttribute(): ?string
+    {
+        if (! $this->shop_banner) {
+            return null;
+        }
+
+        if (str_starts_with($this->shop_banner, 'http://') || str_starts_with($this->shop_banner, 'https://')) {
+            return $this->shop_banner;
+        }
+
+        return asset('storage/' . $this->shop_banner);
+    }
 
     public function user(): BelongsTo
     {

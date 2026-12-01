@@ -252,9 +252,10 @@ class CustomerGeoDiscoveryAndLoginTest extends TestCase
                             'vendor_id',
                             'vendor_name',
                             'distance_km',
-                            'available_stock',
+                            'is_in_stock',
                             'starting_price',
                             'allows_loose_sale',
+                            'variants',
                         ],
                     ],
                 ],
@@ -307,5 +308,75 @@ class CustomerGeoDiscoveryAndLoginTest extends TestCase
         $cartResponse->assertStatus(201)
             ->assertJsonPath('res', 'success')
             ->assertJsonPath('data.quantity', 1);
+    }
+
+    public function test_customer_can_list_vendors_and_open_vendor_shop(): void
+    {
+        $vendorsResponse = $this->getJson('/api/customer/vendors?lat=26.8467&long=80.9462');
+
+        $vendorsResponse->assertStatus(200)
+            ->assertJsonPath('res', 'success')
+            ->assertJsonStructure([
+                'data' => [
+                    'total_vendors',
+                    'vendors' => [
+                        '*' => [
+                            'id',
+                            'vendor_name',
+                            'address',
+                            'distance_km',
+                            'available_products_count',
+                        ],
+                    ],
+                ],
+            ]);
+
+        $vendorId = $vendorsResponse->json('data.vendors.0.id');
+        $this->assertNotNull($vendorId);
+
+        $shopResponse = $this->getJson("/api/customer/vendors/{$vendorId}/shop?lat=26.8467&long=80.9462");
+
+        $shopResponse->assertStatus(200)
+            ->assertJsonPath('res', 'success')
+            ->assertJsonPath('data.vendor.id', $vendorId)
+            ->assertJsonStructure([
+                'data' => [
+                    'vendor' => ['id', 'vendor_name', 'address', 'shop_banner_url', 'distance_km'],
+                    'total_products',
+                    'products' => [
+                        '*' => [
+                            'vendor_product_id',
+                            'product_id',
+                            'name',
+                            'starting_price',
+                            'is_in_stock',
+                            'variants',
+                        ],
+                    ],
+                ],
+            ]);
+    }
+
+    public function test_vendor_can_upload_shop_banner_and_customer_sees_it_in_vendor_shop(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $vendorUser = $this->vendorNearbyProfile->user;
+        $file = \Illuminate\Http\UploadedFile::fake()->image('shop-banner.jpg', 1200, 400);
+
+        $updateRes = $this->actingAs($vendorUser, 'sanctum')
+            ->post('/api/vendor/profile', [
+                'shop_banner' => $file,
+            ]);
+
+        $updateRes->assertStatus(200)
+            ->assertJsonPath('res', 'success');
+
+        $bannerUrl = $updateRes->json('data.vendor_profile.shop_banner_url');
+        $this->assertNotNull($bannerUrl);
+
+        $shopRes = $this->getJson("/api/customer/vendors/{$this->vendorNearbyProfile->id}/shop");
+        $shopRes->assertStatus(200)
+            ->assertJsonPath('data.vendor.shop_banner_url', $bannerUrl);
     }
 }

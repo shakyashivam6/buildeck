@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\ApiSupportController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\CustomerCartController;
 use App\Http\Controllers\Api\CustomerProductCatalogController;
+use App\Http\Controllers\Api\FcmTokenController;
 use App\Http\Controllers\Api\VendorAuthController;
 use App\Http\Controllers\Api\Vendor\VendorProductManagementController;
 use Illuminate\Http\Request;
@@ -19,6 +20,9 @@ Route::prefix('vendor')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('profile', [VendorAuthController::class, 'profile']);
+        Route::post('profile', [VendorAuthController::class, 'updateProfile']);
+        Route::post('fcm-token', [FcmTokenController::class, 'update']);
+        Route::delete('fcm-token', [FcmTokenController::class, 'destroy']);
         Route::post('logout', [VendorAuthController::class, 'logout']);
 
         // Vendor Product & Stock Management
@@ -43,12 +47,18 @@ Route::prefix('customer')->group(function () {
     Route::get('catalog', [CustomerProductCatalogController::class, 'catalog']);
     Route::get('products/{productId}', [CustomerProductCatalogController::class, 'productDetails']);
 
+    // Vendor Shop Directory & Selected Vendor's Products
+    Route::get('vendors', [CustomerProductCatalogController::class, 'vendors']);
+    Route::get('vendors/{vendorId}/shop', [CustomerProductCatalogController::class, 'vendorShop']);
+
     // Dynamic Multi-UOM Pricing Modal for Add-To-Cart
     Route::get('products/{productId}/pricing-modal', [CustomerCartController::class, 'pricingModal']);
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('profile', [CustomerAuthController::class, 'profile']);
         Route::post('profile', [CustomerAuthController::class, 'updateProfile']);
+        Route::post('fcm-token', [FcmTokenController::class, 'update']);
+        Route::delete('fcm-token', [FcmTokenController::class, 'destroy']);
         Route::post('logout', [CustomerAuthController::class, 'logout']);
 
         // Cart Management

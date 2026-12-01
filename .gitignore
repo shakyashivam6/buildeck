@@ -19,6 +19,8 @@
 /public/hot
 /public/storage
 /storage/*.key
+/storage/app/firebase/
+/docs/*firebase-adminsdk*.json
 /storage/pail
 /vendor
 /myTemplate

@@ -67,12 +67,10 @@ class ProductController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'sku' => ['required', 'string', 'max:100', 'unique:products,sku'],
+            'sku' => ['nullable', 'string', 'max:100', 'unique:products,sku'],
             'sub_category_id' => ['required', 'exists:sub_categories,id'],
             'brand_id' => ['nullable', 'exists:brands,id'],
-            'base_uom_id' => ['required', 'exists:units_of_measure,id'],
             'description' => ['nullable', 'string'],
-            'packing_rule_desc' => ['nullable', 'string'],
             'specifications' => ['nullable', 'array'],
 
             // Image Upload validations
@@ -83,6 +81,7 @@ class ProductController extends Controller
             // Multi-UOM Matrix validation
             'pricing_matrix' => ['required', 'array', 'min:1'],
             'pricing_matrix.*.uom_id' => ['required', 'exists:units_of_measure,id'],
+            'pricing_matrix.*.variant_label' => ['nullable', 'string', 'max:120'],
             'pricing_matrix.*.conversion_factor' => ['required', 'numeric', 'min:0.0001'],
             'pricing_matrix.*.selling_price' => ['required', 'numeric', 'min:0'],
             'pricing_matrix.*.mrp' => ['nullable', 'numeric', 'min:0'],
@@ -108,16 +107,20 @@ class ProductController extends Controller
             }
         }
 
-        DB::transaction(function () use ($validated, $coverPath, $galleryPaths) {
+        $sku = ! empty($validated['sku'])
+            ? $validated['sku']
+            : $this->generateUniqueSku($validated['name']);
+
+        DB::transaction(function () use ($validated, $sku, $coverPath, $galleryPaths) {
             $product = Product::create([
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']),
-                'sku' => $validated['sku'],
+                'sku' => $sku,
                 'sub_category_id' => $validated['sub_category_id'],
                 'brand_id' => $validated['brand_id'] ?? null,
-                'base_uom_id' => $validated['base_uom_id'],
+                'base_uom_id' => null,
                 'description' => $validated['description'] ?? null,
-                'packing_rule_desc' => $validated['packing_rule_desc'] ?? null,
+                'packing_rule_desc' => null,
                 'cover_image' => $coverPath,
                 'gallery_images' => ! empty($galleryPaths) ? $galleryPaths : null,
                 'specifications' => $validated['specifications'] ?? [],
@@ -128,6 +131,7 @@ class ProductController extends Controller
                 ProductUomPrice::create([
                     'product_id' => $product->id,
                     'uom_id' => $priceRow['uom_id'],
+                    'variant_label' => $priceRow['variant_label'] ?? null,
                     'conversion_factor' => $priceRow['conversion_factor'],
                     'selling_price' => $priceRow['selling_price'],
                     'mrp' => $priceRow['mrp'] ?? null,
@@ -151,12 +155,10 @@ class ProductController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'sku' => ['required', 'string', 'max:100', 'unique:products,sku,' . $product->id],
+            'sku' => ['nullable', 'string', 'max:100', 'unique:products,sku,' . $product->id],
             'sub_category_id' => ['required', 'exists:sub_categories,id'],
             'brand_id' => ['nullable', 'exists:brands,id'],
-            'base_uom_id' => ['required', 'exists:units_of_measure,id'],
             'description' => ['nullable', 'string'],
-            'packing_rule_desc' => ['nullable', 'string'],
             'specifications' => ['nullable', 'array'],
 
             // Image validations
@@ -167,6 +169,7 @@ class ProductController extends Controller
 
             'pricing_matrix' => ['required', 'array', 'min:1'],
             'pricing_matrix.*.uom_id' => ['required', 'exists:units_of_measure,id'],
+            'pricing_matrix.*.variant_label' => ['nullable', 'string', 'max:120'],
             'pricing_matrix.*.conversion_factor' => ['required', 'numeric', 'min:0.0001'],
             'pricing_matrix.*.selling_price' => ['required', 'numeric', 'min:0'],
             'pricing_matrix.*.mrp' => ['nullable', 'numeric', 'min:0'],
@@ -219,12 +222,12 @@ class ProductController extends Controller
             $product->update([
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']),
-                'sku' => $validated['sku'],
+                'sku' => ! empty($validated['sku']) ? $validated['sku'] : ($product->sku ?: $this->generateUniqueSku($validated['name'])),
                 'sub_category_id' => $validated['sub_category_id'],
                 'brand_id' => $validated['brand_id'] ?? null,
-                'base_uom_id' => $validated['base_uom_id'],
+                'base_uom_id' => null,
                 'description' => $validated['description'] ?? null,
-                'packing_rule_desc' => $validated['packing_rule_desc'] ?? null,
+                'packing_rule_desc' => null,
                 'cover_image' => $coverPath,
                 'gallery_images' => ! empty($existingGallery) ? array_values($existingGallery) : null,
                 'specifications' => $validated['specifications'] ?? [],
@@ -237,6 +240,7 @@ class ProductController extends Controller
                 ProductUomPrice::create([
                     'product_id' => $product->id,
                     'uom_id' => $priceRow['uom_id'],
+                    'variant_label' => $priceRow['variant_label'] ?? null,
                     'conversion_factor' => $priceRow['conversion_factor'],
                     'selling_price' => $priceRow['selling_price'],
                     'mrp' => $priceRow['mrp'] ?? null,
@@ -271,5 +275,19 @@ class ProductController extends Controller
         $product->delete();
 
         return back()->with('success', 'Product deleted successfully!');
+    }
+
+    /**
+     * Generate a unique SKU code automatically from the product name.
+     */
+    private function generateUniqueSku(string $name): string
+    {
+        $prefix = strtoupper(Str::limit(preg_replace('/[^A-Za-z0-9]/', '', $name) ?: 'PRD', 6, ''));
+
+        do {
+            $sku = $prefix . '-' . strtoupper(Str::random(5));
+        } while (Product::where('sku', $sku)->exists());
+
+        return $sku;
     }
 }

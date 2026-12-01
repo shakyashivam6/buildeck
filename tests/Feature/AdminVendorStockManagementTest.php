@@ -76,13 +76,13 @@ class AdminVendorStockManagementTest extends TestCase
         $response->assertStatus(200);
     }
 
-    public function test_admin_can_assign_product_to_vendor_with_opening_stock(): void
+    public function test_admin_can_assign_product_to_vendor_with_price_and_mrp(): void
     {
         $response = $this->actingAs($this->adminUser)
             ->post(route('admin.catalog.vendor-stocks.store'), [
                 'vendor_id' => $this->vendorProfile->id,
                 'product_id' => $this->product->id,
-                'stock' => 100,
+                'is_available' => true,
                 'amount' => 380.00,
                 'mrp' => 410.00,
                 'min_order_qty' => 1,
@@ -94,25 +94,18 @@ class AdminVendorStockManagementTest extends TestCase
         $this->assertDatabaseHas('vendor_products', [
             'vendor_id' => $this->vendorProfile->id,
             'product_id' => $this->product->id,
-            'stock' => 100.0,
             'amount' => 380.00,
-        ]);
-
-        $this->assertDatabaseHas('vendor_stock_ledgers', [
-            'vendor_id' => $this->vendorProfile->id,
-            'transaction_type' => 'opening_stock',
-            'flow' => 'inward',
-            'quantity' => 100.0,
-            'balance_after' => 100.0,
+            'mrp' => 410.00,
+            'is_available' => true,
         ]);
     }
 
-    public function test_admin_can_update_vendor_stock_and_price_with_audit_ledger(): void
+    public function test_admin_can_update_vendor_product_price_mrp_and_availability(): void
     {
         $vendorProduct = VendorProduct::create([
             'vendor_id' => $this->vendorProfile->id,
             'product_id' => $this->product->id,
-            'stock' => 100.0,
+            'stock' => 0,
             'amount' => 380.00,
             'is_available' => true,
         ]);
@@ -120,8 +113,8 @@ class AdminVendorStockManagementTest extends TestCase
         $response = $this->actingAs($this->adminUser)
             ->post(route('admin.catalog.vendor-stocks.update', $vendorProduct->id), [
                 'amount' => 395.00,
-                'stock' => 90.0, // Admin adjusted 10 units less
-                'reason' => 'Warehouse audit count',
+                'mrp' => 420.00,
+                'is_available' => false,
             ]);
 
         $response->assertRedirect();
@@ -129,49 +122,8 @@ class AdminVendorStockManagementTest extends TestCase
         $this->assertDatabaseHas('vendor_products', [
             'id' => $vendorProduct->id,
             'amount' => 395.00,
-            'stock' => 90.0,
-        ]);
-
-        $this->assertDatabaseHas('vendor_stock_ledgers', [
-            'vendor_product_id' => $vendorProduct->id,
-            'transaction_type' => 'manual_audit_adjustment',
-            'flow' => 'outward',
-            'quantity' => 10.0,
-            'balance_before' => 100.0,
-            'balance_after' => 90.0,
-        ]);
-    }
-
-    public function test_admin_can_quick_add_inward_stock_to_vendor(): void
-    {
-        $vendorProduct = VendorProduct::create([
-            'vendor_id' => $this->vendorProfile->id,
-            'product_id' => $this->product->id,
-            'stock' => 50.0,
-            'amount' => 380.00,
-            'is_available' => true,
-        ]);
-
-        $response = $this->actingAs($this->adminUser)
-            ->post(route('admin.catalog.vendor-stocks.add-stock', $vendorProduct->id), [
-                'quantity_to_add' => 50.0,
-                'challan_or_invoice_no' => 'INV-ADMIN-100',
-                'notes' => 'Added from manufacturer delivery',
-            ]);
-
-        $response->assertRedirect();
-
-        $this->assertDatabaseHas('vendor_products', [
-            'id' => $vendorProduct->id,
-            'stock' => 100.0,
-        ]);
-
-        $this->assertDatabaseHas('vendor_stock_ledgers', [
-            'vendor_product_id' => $vendorProduct->id,
-            'transaction_type' => 'stock_inward',
-            'flow' => 'inward',
-            'quantity' => 50.0,
-            'balance_after' => 100.0,
+            'mrp' => 420.00,
+            'is_available' => false,
         ]);
     }
 
@@ -229,9 +181,8 @@ class AdminVendorStockManagementTest extends TestCase
             ->post(route('admin.catalog.vendor-stocks.store'), [
                 'vendor_id' => $this->vendorProfile->id,
                 'product_id' => $this->product->id,
-                'stock' => 200,
-                'stock_uom_id' => $primaryUom->id,
-                'notes' => 'Bulk stocking with UOM matrix',
+                'is_available' => true,
+                'notes' => 'Multi-variant assignment',
                 'pricing_matrix' => $pricingMatrix,
             ]);
 
@@ -241,7 +192,7 @@ class AdminVendorStockManagementTest extends TestCase
             'vendor_id' => $this->vendorProfile->id,
             'product_id' => $this->product->id,
             'amount' => 370.00,
-            'stock' => 200.0,
+            'is_available' => true,
         ]);
 
         $this->assertDatabaseHas('vendor_product_uoms', [

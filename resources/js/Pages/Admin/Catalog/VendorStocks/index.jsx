@@ -26,9 +26,8 @@ export default function VendorStocksIndex({
 
     const stockStatusOptions = [
         { id: '', name: 'All Statuses' },
-        { id: 'in_stock', name: 'In Stock (> 0)' },
-        { id: 'out_of_stock', name: 'Out of Stock (= 0)' },
-        { id: 'hidden', name: 'Hidden / Inactive' },
+        { id: 'in_stock', name: 'Available / In Stock' },
+        { id: 'out_of_stock', name: 'Out of Stock / Hidden' },
     ];
 
     const ledgerVendorOptions = useMemo(() => [
@@ -65,7 +64,7 @@ export default function VendorStocksIndex({
     const productAssignOptions = useMemo(() => {
         return masterProducts.map((p) => ({
             id: p.id,
-            name: `${p.name} [${p.sku || 'No SKU'}] (${p.base_uom?.name || 'Unit'})`,
+            name: `${p.name} [${p.sku || 'No SKU'}]`,
         }));
     }, [masterProducts]);
 
@@ -90,37 +89,26 @@ export default function VendorStocksIndex({
 
     // Modals
     const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
-    const [isAddStockModalOpen, setIsAddStockModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [selectedVP, setSelectedVP] = useState(null);
 
     // Training Guide Modals
     const [showAssignTraining, setShowAssignTraining] = useState(false);
-    const [showStockInwardTraining, setShowStockInwardTraining] = useState(false);
 
     // Form 1: Assign Product
     const assignForm = useForm({
         vendor_id: '',
         product_id: '',
-        stock: '0',
-        stock_uom_id: '',
+        is_available: true,
         notes: '',
         pricing_matrix: [],
     });
 
-    // Form 2: Quick Add Stock
-    const addStockForm = useForm({
-        quantity_to_add: '',
-        stock_uom_id: '',
-        challan_or_invoice_no: '',
-        notes: '',
-    });
-
-    // Form 3: Edit Stock & Price
+    // Form 2: Edit Variants & Price
     const editForm = useForm({
         amount: '',
         mrp: '',
-        stock: '',
+        is_available: true,
         min_order_qty: '',
         reason: '',
         pricing_matrix: [],
@@ -132,23 +120,6 @@ export default function VendorStocksIndex({
         return masterProducts.find((p) => p.id === parseInt(assignForm.data.product_id)) || null;
     }, [assignForm.data.product_id, masterProducts]);
 
-    const stockReceivingUnitOptions = useMemo(() => {
-        if (assignForm.data.pricing_matrix.length > 0) {
-            return assignForm.data.pricing_matrix.map((r) => {
-                const uomObj = unitsOfMeasure.find((u) => u.id === parseInt(r.uom_id));
-                const factorStr = parseFloat(r.conversion_factor) !== 1 ? ` [×${r.conversion_factor} base]` : ' [Base Unit]';
-                return {
-                    id: r.uom_id,
-                    name: uomObj ? `${uomObj.name} (${uomObj.symbol})${factorStr}` : `Unit #${r.uom_id}${factorStr}`,
-                };
-            });
-        }
-        return selectedMasterProduct?.base_uom ? [{
-            id: selectedMasterProduct.base_uom_id,
-            name: `${selectedMasterProduct.base_uom.name} (${selectedMasterProduct.base_uom.symbol}) [Base Unit]`,
-        }] : [];
-    }, [assignForm.data.pricing_matrix, unitsOfMeasure, selectedMasterProduct]);
-
     // When Master Product is chosen in Assign Modal
     const handleAssignProductSelect = (productId) => {
         const product = masterProducts.find((p) => p.id === parseInt(productId));
@@ -156,7 +127,6 @@ export default function VendorStocksIndex({
             assignForm.setData({
                 ...assignForm.data,
                 product_id: productId,
-                stock_uom_id: '',
                 pricing_matrix: [],
             });
             return;
@@ -165,7 +135,9 @@ export default function VendorStocksIndex({
         let matrixRows = [];
         if (product.uom_prices && product.uom_prices.length > 0) {
             matrixRows = product.uom_prices.map((pRow) => ({
+                product_uom_price_id: pRow.id,
                 uom_id: pRow.uom_id,
+                variant_label: pRow.variant_label || '',
                 conversion_factor: pRow.conversion_factor,
                 selling_price: pRow.selling_price || '',
                 mrp: pRow.mrp || '',
@@ -174,10 +146,14 @@ export default function VendorStocksIndex({
                 step_qty: pRow.step_qty || '1',
                 pack_contain_qty: pRow.pack_contain_qty || '',
                 is_default_selling_unit: Boolean(pRow.is_default_selling_unit),
+                is_active: true,
             }));
         } else {
+            const defaultUomId = formattedUoms.length > 0 ? formattedUoms[0].id : '';
             matrixRows = [{
-                uom_id: product.base_uom_id,
+                product_uom_price_id: null,
+                uom_id: defaultUomId,
+                variant_label: '',
                 conversion_factor: 1.0,
                 selling_price: '',
                 mrp: '',
@@ -186,15 +162,13 @@ export default function VendorStocksIndex({
                 step_qty: '1',
                 pack_contain_qty: '',
                 is_default_selling_unit: true,
+                is_active: true,
             }];
         }
-
-        const defaultRow = matrixRows.find((r) => r.is_default_selling_unit) || matrixRows[0];
 
         assignForm.setData({
             ...assignForm.data,
             product_id: productId,
-            stock_uom_id: defaultRow ? defaultRow.uom_id : (product.base_uom_id || ''),
             pricing_matrix: matrixRows,
         });
     };
@@ -220,7 +194,9 @@ export default function VendorStocksIndex({
         assignForm.setData('pricing_matrix', [
             ...assignForm.data.pricing_matrix,
             {
+                product_uom_price_id: null,
                 uom_id: defaultUomId,
+                variant_label: '',
                 conversion_factor: 1.0,
                 selling_price: '',
                 mrp: '',
@@ -229,6 +205,7 @@ export default function VendorStocksIndex({
                 step_qty: '1',
                 pack_contain_qty: '',
                 is_default_selling_unit: false,
+                is_active: true,
             },
         ]);
     };
@@ -249,17 +226,6 @@ export default function VendorStocksIndex({
         }));
         assignForm.setData('pricing_matrix', updated);
     };
-
-    // Calculate equivalent base inventory in Assign Form
-    const assignCalculatedBaseStock = useMemo(() => {
-        const qty = parseFloat(assignForm.data.stock) || 0;
-        if (!assignForm.data.stock_uom_id || !assignForm.data.pricing_matrix.length) {
-            return qty.toFixed(2);
-        }
-        const row = assignForm.data.pricing_matrix.find((r) => parseInt(r.uom_id) === parseInt(assignForm.data.stock_uom_id));
-        const factor = row ? parseFloat(row.conversion_factor) || 1 : 1;
-        return (qty * factor).toFixed(2);
-    }, [assignForm.data.stock, assignForm.data.stock_uom_id, assignForm.data.pricing_matrix]);
 
     // Matrix manipulation for Edit Form
     const updateEditMatrixRow = (index, field, value) => {
@@ -282,7 +248,9 @@ export default function VendorStocksIndex({
         editForm.setData('pricing_matrix', [
             ...editForm.data.pricing_matrix,
             {
+                product_uom_price_id: null,
                 uom_id: defaultUomId,
+                variant_label: '',
                 conversion_factor: 1.0,
                 selling_price: '',
                 mrp: '',
@@ -291,6 +259,7 @@ export default function VendorStocksIndex({
                 step_qty: '1',
                 pack_contain_qty: '',
                 is_default_selling_unit: false,
+                is_active: true,
             },
         ]);
     };
@@ -360,10 +329,75 @@ export default function VendorStocksIndex({
 
     const openEditModal = (vp) => {
         setSelectedVP(vp);
+        const masterVariants = vp.product?.uom_prices || [];
+        const vendorVariants = vp.uom_prices || [];
+
         let matrixRows = [];
-        if (vp.uom_prices && vp.uom_prices.length > 0) {
-            matrixRows = vp.uom_prices.map((row) => ({
+        if (masterVariants.length > 0) {
+            // Merge master variants with vendor's active variants
+            matrixRows = masterVariants.map((mRow) => {
+                const matched = vendorVariants.find(
+                    (v) => v.product_uom_price_id === mRow.id || (v.uom_id === mRow.uom_id && (v.variant_label || '') === (mRow.variant_label || ''))
+                );
+                if (matched) {
+                    return {
+                        product_uom_price_id: mRow.id,
+                        uom_id: matched.uom_id,
+                        variant_label: matched.variant_label || mRow.variant_label || '',
+                        conversion_factor: matched.conversion_factor,
+                        selling_price: matched.selling_price || '',
+                        mrp: matched.mrp || '',
+                        allow_loose_sale: Boolean(matched.allow_loose_sale),
+                        min_order_qty: matched.min_order_qty || '1',
+                        step_qty: matched.step_qty || '1',
+                        pack_contain_qty: matched.pack_contain_qty || '',
+                        is_default_selling_unit: Boolean(matched.is_default_selling_unit),
+                        is_active: Boolean(matched.is_active),
+                    };
+                }
+                return {
+                    product_uom_price_id: mRow.id,
+                    uom_id: mRow.uom_id,
+                    variant_label: mRow.variant_label || '',
+                    conversion_factor: mRow.conversion_factor,
+                    selling_price: mRow.selling_price || '',
+                    mrp: mRow.mrp || '',
+                    allow_loose_sale: Boolean(mRow.allow_loose_sale),
+                    min_order_qty: mRow.min_order_qty || '1',
+                    step_qty: mRow.step_qty || '1',
+                    pack_contain_qty: mRow.pack_contain_qty || '',
+                    is_default_selling_unit: Boolean(mRow.is_default_selling_unit),
+                    is_active: vendorVariants.length === 0,
+                };
+            });
+
+            // Also include any custom vendor-only variants not in master
+            vendorVariants.forEach((v) => {
+                const inMaster = masterVariants.some(
+                    (m) => v.product_uom_price_id === m.id || (v.uom_id === m.uom_id && (v.variant_label || '') === (m.variant_label || ''))
+                );
+                if (!inMaster) {
+                    matrixRows.push({
+                        product_uom_price_id: v.product_uom_price_id || null,
+                        uom_id: v.uom_id,
+                        variant_label: v.variant_label || '',
+                        conversion_factor: v.conversion_factor,
+                        selling_price: v.selling_price || '',
+                        mrp: v.mrp || '',
+                        allow_loose_sale: Boolean(v.allow_loose_sale),
+                        min_order_qty: v.min_order_qty || '1',
+                        step_qty: v.step_qty || '1',
+                        pack_contain_qty: v.pack_contain_qty || '',
+                        is_default_selling_unit: Boolean(v.is_default_selling_unit),
+                        is_active: Boolean(v.is_active),
+                    });
+                }
+            });
+        } else if (vendorVariants.length > 0) {
+            matrixRows = vendorVariants.map((row) => ({
+                product_uom_price_id: row.product_uom_price_id || null,
                 uom_id: row.uom_id,
+                variant_label: row.variant_label || '',
                 conversion_factor: row.conversion_factor,
                 selling_price: row.selling_price || '',
                 mrp: row.mrp || '',
@@ -372,37 +406,14 @@ export default function VendorStocksIndex({
                 step_qty: row.step_qty || '1',
                 pack_contain_qty: row.pack_contain_qty || '',
                 is_default_selling_unit: Boolean(row.is_default_selling_unit),
+                is_active: Boolean(row.is_active),
             }));
-        } else if (vp.product?.uom_prices && vp.product.uom_prices.length > 0) {
-            matrixRows = vp.product.uom_prices.map((row) => ({
-                uom_id: row.uom_id,
-                conversion_factor: row.conversion_factor,
-                selling_price: vp.amount ? (parseFloat(vp.amount) * parseFloat(row.conversion_factor)).toFixed(2) : (row.selling_price || ''),
-                mrp: row.mrp || '',
-                allow_loose_sale: Boolean(row.allow_loose_sale),
-                min_order_qty: row.min_order_qty || '1',
-                step_qty: row.step_qty || '1',
-                pack_contain_qty: row.pack_contain_qty || '',
-                is_default_selling_unit: Boolean(row.is_default_selling_unit),
-            }));
-        } else {
-            matrixRows = [{
-                uom_id: vp.product?.base_uom_id,
-                conversion_factor: 1.0,
-                selling_price: vp.amount || '',
-                mrp: vp.mrp || '',
-                allow_loose_sale: true,
-                min_order_qty: vp.min_order_qty || '1',
-                step_qty: '1',
-                pack_contain_qty: '',
-                is_default_selling_unit: true,
-            }];
         }
 
         editForm.setData({
             amount: vp.amount || '',
             mrp: vp.mrp || '',
-            stock: vp.stock || '',
+            is_available: Boolean(vp.is_available),
             min_order_qty: vp.min_order_qty || '1',
             reason: '',
             pricing_matrix: matrixRows,
@@ -417,17 +428,6 @@ export default function VendorStocksIndex({
             onSuccess: () => {
                 setIsAssignModalOpen(false);
                 assignForm.reset();
-            },
-        });
-    };
-
-    const handleAddStockSubmit = (e) => {
-        e.preventDefault();
-        if (!selectedVP) return;
-        addStockForm.post(route('admin.catalog.vendor-stocks.add-stock', selectedVP.id), {
-            onSuccess: () => {
-                setIsAddStockModalOpen(false);
-                addStockForm.reset();
             },
         });
     };
@@ -449,63 +449,47 @@ export default function VendorStocksIndex({
     };
 
     return (
-        <AdminLayout title="Vendor Stock & Pricing Management" breadcrumbs={[
+        <AdminLayout title="Vendor Catalog & Pricing Management" breadcrumbs={[
             { label: 'Catalog', url: '#' },
-            { label: 'Vendor Stock & Ledger', url: route('admin.catalog.vendor-stocks') },
+            { label: 'Vendor Catalog & Pricing', url: route('admin.catalog.vendor-stocks') },
         ]}>
-            <Head title="Vendor Stock & Ledger Management" />
+            <Head title="Vendor Catalog & Pricing Management" />
 
             <div className="card mb-4 shadow-sm">
                 <div className="card-header border-bottom bg-transparent d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div>
-                        <h4 className="card-title mb-1 fw-bold text-primary">Vendor Stock & Inventory Ledger</h4>
-                        <p className="text-muted small mb-0">Control vendor inventory, multi-UOM packaging rules, loose-sale toggles, and transaction audit trails.</p>
+                        <h4 className="card-title mb-1 fw-bold text-primary">Vendor Catalog & Variant Pricing</h4>
+                        <p className="text-muted small mb-0">Assign master products to vendors, select their selling variants, and manage Selling Price, MRP & availability.</p>
                     </div>
 
                     <div className="d-flex gap-2">
-                        <button
-                            className={`btn btn-sm ${activeTab === 'inventory' ? 'btn-primary' : 'btn-outline-primary'}`}
-                            onClick={() => setActiveTab('inventory')}
-                        >
-                            <i className="ri-store-2-line me-1"></i> Vendor Inventory
-                        </button>
-                        <button
-                            className={`btn btn-sm ${activeTab === 'ledger' ? 'btn-primary' : 'btn-outline-primary'}`}
-                            onClick={() => setActiveTab('ledger')}
-                        >
-                            <i className="ri-file-list-3-line me-1"></i> Stock Ledger (Audit)
-                        </button>
-                        {activeTab === 'inventory' && (
-                            <div className="d-flex align-items-center gap-2">
-                                <FormTrainingButton
-                                    onClick={() => setShowAssignTraining(true)}
-                                    label="Assignment Guide"
-                                />
-                                <button
-                                    className="btn btn-sm btn-success"
-                                    onClick={() => {
-                                        assignForm.reset();
-                                        assignForm.setData({
-                                            vendor_id: '',
-                                            product_id: '',
-                                            stock: '0',
-                                            stock_uom_id: '',
-                                            notes: '',
-                                            pricing_matrix: [],
-                                        });
-                                        setIsAssignModalOpen(true);
-                                    }}
-                                >
-                                    <i className="ri-add-line me-1"></i> Assign Product to Vendor
-                                </button>
-                            </div>
-                        )}
+                        <div className="d-flex align-items-center gap-2">
+                            <FormTrainingButton
+                                onClick={() => setShowAssignTraining(true)}
+                                label="Assignment Guide"
+                            />
+                            <button
+                                className="btn btn-sm btn-success"
+                                onClick={() => {
+                                    assignForm.reset();
+                                    assignForm.setData({
+                                        vendor_id: '',
+                                        product_id: '',
+                                        is_available: true,
+                                        notes: '',
+                                        pricing_matrix: [],
+                                    });
+                                    setIsAssignModalOpen(true);
+                                }}
+                            >
+                                <i className="ri-add-line me-1"></i> Assign Product to Vendor
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                {/* TAB 1: VENDOR INVENTORY */}
-                {activeTab === 'inventory' && (
-                    <div className="card-body">
+                {/* VENDOR INVENTORY */}
+                <div className="card-body">
                         {/* Filter Bar */}
                         <div className="row g-2 mb-3 bg-body-secondary p-3 rounded align-items-end">
                             <div className="col-md-3">
@@ -559,23 +543,21 @@ export default function VendorStocksIndex({
                                     <tr>
                                         <th>Product</th>
                                         <th>Vendor</th>
-                                        <th>Base Stock</th>
-                                        <th>Selling Units & Loose Rules</th>
+                                        <th>Selected Variants & Loose Rules</th>
                                         <th>Default Selling Rate</th>
-                                        <th>Status</th>
+                                        <th>Availability</th>
                                         <th className="text-end">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {vendorProducts.data.length === 0 ? (
                                         <tr>
-                                            <td colSpan="7" className="text-center py-4 text-muted">
-                                                No vendor products found. Click "Assign Product to Vendor" to add inventory.
+                                            <td colSpan="6" className="text-center py-4 text-muted">
+                                                No vendor products found. Click "Assign Product to Vendor" to add products.
                                             </td>
                                         </tr>
                                     ) : (
                                         vendorProducts.data.map((vp) => {
-                                            const stockNum = parseFloat(vp.stock) || 0;
                                             const uomList = (vp.uom_prices && vp.uom_prices.length > 0)
                                                 ? vp.uom_prices
                                                 : (vp.product?.uom_prices || []);
@@ -591,20 +573,10 @@ export default function VendorStocksIndex({
                                                         <small className="text-muted">{vp.vendor?.owner_name} ({vp.vendor?.mobile})</small>
                                                     </td>
                                                     <td>
-                                                        <div className="d-flex flex-column">
-                                                            <span className={`badge fs-6 ${stockNum > 10 ? 'bg-success-subtle text-success' : stockNum > 0 ? 'bg-warning-subtle text-warning' : 'bg-danger-subtle text-danger'}`}>
-                                                                {stockNum.toFixed(2)} {vp.product?.base_uom?.symbol}
-                                                            </span>
-                                                            <small className="text-muted mt-1 fs-11">
-                                                                Base: {vp.product?.base_uom?.name}
-                                                            </small>
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <div className="d-flex flex-wrap gap-1" style={{ maxWidth: '300px' }}>
+                                                        <div className="d-flex flex-wrap gap-1" style={{ maxWidth: '340px' }}>
                                                             {uomList.length === 0 ? (
                                                                 <span className="badge bg-body-secondary text-body border">
-                                                                    {vp.product?.base_uom?.name || 'Base Unit'} (₹{parseFloat(vp.amount).toFixed(2)})
+                                                                    Default (₹{parseFloat(vp.amount).toFixed(2)})
                                                                 </span>
                                                             ) : (
                                                                 uomList.map((uRow) => (
@@ -614,7 +586,12 @@ export default function VendorStocksIndex({
                                                                         title={uRow.allow_loose_sale ? 'Loose sale allowed' : 'Full Package only'}
                                                                     >
                                                                         <i className={uRow.allow_loose_sale ? 'ri-scales-line me-1' : 'ri-archive-line me-1'}></i>
-                                                                        <strong>{uRow.uom?.name || 'Unit'}</strong>: ₹{parseFloat(uRow.selling_price || vp.amount).toFixed(2)}
+                                                                        <strong>{uRow.variant_label || uRow.uom?.name || 'Unit'}</strong>: ₹{parseFloat(uRow.selling_price || vp.amount).toFixed(2)}
+                                                                        {uRow.mrp && (
+                                                                            <span className="ms-1 text-decoration-line-through opacity-75">
+                                                                                ₹{parseFloat(uRow.mrp).toFixed(0)}
+                                                                            </span>
+                                                                        )}
                                                                         <span className="ms-1 fs-10 opacity-75">
                                                                             ({uRow.allow_loose_sale ? 'Loose' : 'Pack'})
                                                                         </span>
@@ -631,21 +608,14 @@ export default function VendorStocksIndex({
                                                     </td>
                                                     <td>
                                                         <span className={`badge ${vp.is_available ? 'bg-success' : 'bg-secondary'}`}>
-                                                            {vp.is_available ? 'In Stock / Live' : 'Hidden'}
+                                                            {vp.is_available ? 'Available / Live' : 'Out of Stock'}
                                                         </span>
                                                     </td>
                                                     <td className="text-end">
                                                         <div className="btn-group btn-group-sm">
                                                             <button
-                                                                className="btn btn-outline-success"
-                                                                title="Quick Add Stock (+Arrival)"
-                                                                onClick={() => openAddStockModal(vp)}
-                                                            >
-                                                                <i className="ri-add-circle-line me-1"></i> +Stock
-                                                            </button>
-                                                            <button
                                                                 className="btn btn-outline-primary"
-                                                                title="Edit Price & Packaging Rules"
+                                                                title="Edit Variants & Prices"
                                                                 onClick={() => openEditModal(vp)}
                                                             >
                                                                 <i className="ri-edit-line me-1"></i> Manage
@@ -679,143 +649,7 @@ export default function VendorStocksIndex({
                                 </ul>
                             </div>
                         )}
-                    </div>
-                )}
-
-                {/* TAB 2: AUDIT STOCK LEDGER */}
-                {activeTab === 'ledger' && (
-                    <div className="card-body">
-                        {/* Filter Bar */}
-                        <div className="row g-2 mb-3 bg-body-secondary p-3 rounded align-items-end">
-                            <div className="col-md-3">
-                                <label className="form-label small fw-semibold">Vendor</label>
-                                <SearchableSelect
-                                    options={ledgerVendorOptions}
-                                    value={ledgerVendor}
-                                    onChange={(val) => setLedgerVendor(val)}
-                                    placeholder="All Vendors"
-                                    size="sm"
-                                />
-                            </div>
-
-                            <div className="col-md-3">
-                                <label className="form-label small fw-semibold">Transaction Type</label>
-                                <SearchableSelect
-                                    options={ledgerTypeOptions}
-                                    value={ledgerType}
-                                    onChange={(val) => setLedgerType(val)}
-                                    placeholder="All Types"
-                                    size="sm"
-                                />
-                            </div>
-
-                            <div className="col-md-3">
-                                <label className="form-label small fw-semibold">Flow</label>
-                                <SearchableSelect
-                                    options={ledgerFlowOptions}
-                                    value={ledgerFlow}
-                                    onChange={(val) => setLedgerFlow(val)}
-                                    placeholder="All Flows"
-                                    size="sm"
-                                />
-                            </div>
-
-                            <div className="col-md-3 d-flex gap-1">
-                                <button className="btn btn-sm btn-primary flex-fill" onClick={applyLedgerFilters}>
-                                    <i className="ri-filter-3-line me-1"></i> Apply Filter
-                                </button>
-                                <button className="btn btn-sm btn-outline-secondary" onClick={resetLedgerFilters} title="Reset">
-                                    <i className="ri-refresh-line"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Ledger Passbook Table */}
-                        <div className="table-responsive">
-                            <table className="table table-hover align-middle mb-0">
-                                <thead className="table-light text-body-secondary small text-uppercase">
-                                    <tr>
-                                        <th>Date & Time</th>
-                                        <th>Product</th>
-                                        <th>Vendor</th>
-                                        <th>Transaction Type</th>
-                                        <th className="text-end">Balance Before</th>
-                                        <th className="text-end">Movement (Qty)</th>
-                                        <th className="text-end">Balance After</th>
-                                        <th>Ref / Notes</th>
-                                        <th>Action By</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {ledgers.data.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="9" className="text-center py-4 text-muted">
-                                                No stock movements recorded yet.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        ledgers.data.map((row) => {
-                                            const isInward = row.flow === 'inward';
-                                            return (
-                                                <tr key={row.id}>
-                                                    <td className="small text-muted">
-                                                        {new Date(row.created_at).toLocaleString('en-IN', {
-                                                            day: '2-digit',
-                                                            month: 'short',
-                                                            year: 'numeric',
-                                                            hour: '2-digit',
-                                                            minute: '2-digit',
-                                                        })}
-                                                    </td>
-                                                    <td>
-                                                        <span className="fw-semibold text-body">{row.product?.name}</span>
-                                                    </td>
-                                                    <td>
-                                                        <span className="text-primary">{row.vendor?.vendor_name}</span>
-                                                    </td>
-                                                    <td>
-                                                        <span className="badge bg-body-secondary text-body border">
-                                                            {row.transaction_type.replace(/_/g, ' ').toUpperCase()}
-                                                        </span>
-                                                    </td>
-                                                    <td className="text-end font-monospace">
-                                                        {parseFloat(row.balance_before).toFixed(2)}
-                                                    </td>
-                                                    <td className={`text-end font-monospace fw-bold ${isInward ? 'text-success' : 'text-danger'}`}>
-                                                        {isInward ? '+' : '-'}{parseFloat(row.quantity).toFixed(2)} {row.product?.base_uom?.symbol}
-                                                    </td>
-                                                    <td className="text-end font-monospace fw-bold text-body">
-                                                        {parseFloat(row.balance_after).toFixed(2)}
-                                                    </td>
-                                                    <td className="small">
-                                                        <div className="text-body fw-medium">{row.reference_number || '-'}</div>
-                                                        <div className="text-muted">{row.notes || ''}</div>
-                                                    </td>
-                                                    <td className="small text-muted">
-                                                        {row.created_by?.name || 'System / Vendor'}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        {/* Pagination Links */}
-                        {ledgers.links && ledgers.links.length > 3 && (
-                            <div className="d-flex justify-content-end mt-3">
-                                <ul className="pagination pagination-sm mb-0">
-                                    {ledgers.links.map((link, idx) => (
-                                        <li key={idx} className={`page-item ${link.active ? 'active' : ''} ${!link.url ? 'disabled' : ''}`}>
-                                            <Link className="page-link" href={link.url || '#'} dangerouslySetInnerHTML={{ __html: link.label }} />
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
-                    </div>
-                )}
+                </div>
             </div>
 
             {/* MODAL 1: ASSIGN PRODUCT TO VENDOR (WITH MULTI-UOM & LOOSE/PACKAGE MATRIX) */}
@@ -872,7 +706,7 @@ export default function VendorStocksIndex({
                                         </div>
                                     </div>
 
-                                    {/* Product Details Header & Base Unit Notice */}
+                                    {/* Product Details Header & Availability Toggle */}
                                     {selectedMasterProduct && (
                                         <div className="p-3 mb-3 bg-body-secondary border rounded d-flex align-items-center justify-content-between flex-wrap gap-2">
                                             <div>
@@ -880,67 +714,20 @@ export default function VendorStocksIndex({
                                                 <span className="fw-bold text-body fs-15">{selectedMasterProduct.name}</span>
                                                 <span className="text-muted ms-2 small">SKU: {selectedMasterProduct.sku || 'N/A'}</span>
                                             </div>
-                                            <div className="d-flex align-items-center gap-2">
-                                                <span className="badge bg-info-subtle text-info border border-info-subtle px-2 py-1 fs-12">
-                                                    <i className="ri-scales-3-line me-1"></i> Base Inventory Unit: <strong>{selectedMasterProduct.base_uom?.name} ({selectedMasterProduct.base_uom?.symbol})</strong>
-                                                </span>
+                                            <div className="form-check form-switch mb-0">
+                                                <input
+                                                    type="checkbox"
+                                                    className="form-check-input cursor-pointer"
+                                                    id="assign_is_available"
+                                                    checked={assignForm.data.is_available}
+                                                    onChange={(e) => assignForm.setData('is_available', e.target.checked)}
+                                                />
+                                                <label className="form-check-label fw-semibold small cursor-pointer" htmlFor="assign_is_available">
+                                                    {assignForm.data.is_available ? 'Available / Live in Store' : 'Out of Stock / Hidden'}
+                                                </label>
                                             </div>
                                         </div>
                                     )}
-
-                                    {/* Section 2: Initial Inward Stock & Unit Conversion */}
-                                    <div className="row g-3 mb-4 bg-body-secondary p-3 border rounded">
-                                        <div className="col-md-4">
-                                            <label className="form-label small fw-semibold text-body mb-1">
-                                                Initial Opening Stock *
-                                            </label>
-                                            <input
-                                                type="number"
-                                                step="0.01"
-                                                min="0"
-                                                className={`form-control ${assignForm.errors.stock ? 'is-invalid' : ''}`}
-                                                placeholder="0.00"
-                                                value={assignForm.data.stock}
-                                                onChange={(e) => assignForm.setData('stock', e.target.value)}
-                                                required
-                                            />
-                                            {assignForm.errors.stock && <div className="invalid-feedback">{assignForm.errors.stock}</div>}
-                                        </div>
-
-                                        <div className="col-md-4">
-                                            <label className="form-label small fw-semibold text-body mb-1">
-                                                Stock Receiving Unit
-                                            </label>
-                                            <SearchableSelect
-                                                options={stockReceivingUnitOptions}
-                                                value={assignForm.data.stock_uom_id}
-                                                onChange={(val) => assignForm.setData('stock_uom_id', val)}
-                                                placeholder="-- Choose Stock Receiving Unit --"
-                                            />
-                                        </div>
-
-                                        <div className="col-md-4">
-                                            <label className="form-label small fw-semibold text-muted mb-1">
-                                                Converted Base Stock (Ledger)
-                                            </label>
-                                            <div className="form-control bg-body fw-bold text-success border-success-subtle d-flex align-items-center justify-content-between">
-                                                <span>{assignCalculatedBaseStock}</span>
-                                                <span className="badge bg-success-subtle text-success">
-                                                    {selectedMasterProduct?.base_uom?.symbol || 'Base Unit'}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        <div className="col-12 mt-2">
-                                            <input
-                                                type="text"
-                                                className="form-control form-control-sm"
-                                                placeholder="Opening Notes / Remark (e.g. Initial opening stock assigned by backoffice)"
-                                                value={assignForm.data.notes}
-                                                onChange={(e) => assignForm.setData('notes', e.target.value)}
-                                            />
-                                        </div>
-                                    </div>
 
                                     {/* Section 3: Vendor Multi-UOM Pricing & Loose-Sale Rules (1st Screenshot Matrix) */}
                                     <div className="border rounded p-3 bg-body shadow-sm">
@@ -989,7 +776,9 @@ export default function VendorStocksIndex({
                                                 <table className="table table-bordered table-sm align-middle text-nowrap mb-0">
                                                     <thead className="table-light text-body-secondary small text-uppercase">
                                                         <tr>
-                                                            <th style={{ minWidth: '190px' }}>UOM (Selling Unit) *</th>
+                                                            <th style={{ width: '60px' }} className="text-center">Sell?</th>
+                                                            <th style={{ minWidth: '170px' }}>UOM (Selling Unit) *</th>
+                                                            <th style={{ minWidth: '140px' }}>Variant / Pack Label</th>
                                                             <th style={{ width: '120px' }}>Selling Price (₹) *</th>
                                                             <th style={{ width: '110px' }}>MRP (₹)</th>
                                                             <th style={{ width: '110px' }}>
@@ -1043,7 +832,16 @@ export default function VendorStocksIndex({
                                                     </thead>
                                                     <tbody>
                                                         {assignForm.data.pricing_matrix.map((row, index) => (
-                                                            <tr key={index} className={row.is_default_selling_unit ? 'table-primary-subtle' : ''}>
+                                                            <tr key={index} className={`${row.is_default_selling_unit ? 'table-primary-subtle' : ''} ${!row.is_active ? 'opacity-50' : ''}`}>
+                                                                <td className="text-center">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        className="form-check-input cursor-pointer"
+                                                                        checked={Boolean(row.is_active)}
+                                                                        onChange={(e) => updateAssignMatrixRow(index, 'is_active', e.target.checked)}
+                                                                        title="Include this variant for this vendor"
+                                                                    />
+                                                                </td>
                                                                 <td>
                                                                     <SearchableSelect
                                                                         options={formattedUoms}
@@ -1053,6 +851,15 @@ export default function VendorStocksIndex({
                                                                         nameKey="display_name"
                                                                         valueKey="id"
                                                                         size="sm"
+                                                                    />
+                                                                </td>
+                                                                <td>
+                                                                    <input
+                                                                        type="text"
+                                                                        className="form-control form-control-sm"
+                                                                        placeholder="e.g. 1 Kg Pack"
+                                                                        value={row.variant_label || ''}
+                                                                        onChange={(e) => updateAssignMatrixRow(index, 'variant_label', e.target.value)}
                                                                     />
                                                                 </td>
                                                                 <td>
@@ -1179,80 +986,7 @@ export default function VendorStocksIndex({
                 </div>
             )}
 
-            {/* MODAL 2: QUICK ADD STOCK */}
-            {isAddStockModalOpen && selectedVP && (
-                <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)', overflowY: 'auto' }}>
-                    <div className="modal-dialog modal-dialog-centered my-3">
-                        <div className="modal-content shadow">
-                            <form onSubmit={handleAddStockSubmit}>
-                                <div className="modal-header d-flex justify-content-between align-items-center">
-                                    <div className="d-flex align-items-center gap-2">
-                                        <h5 className="modal-title fw-bold mb-0">Add Inward Stock Arrival</h5>
-                                        <FormTrainingButton
-                                            onClick={() => setShowStockInwardTraining(true)}
-                                            label="Stock Inward Guide"
-                                        />
-                                    </div>
-                                    <button type="button" className="btn-close" onClick={() => setIsAddStockModalOpen(false)}></button>
-                                </div>
-                                <div className="modal-body">
-                                    <div className="p-3 mb-3 bg-body-secondary rounded border">
-                                        <div className="fw-semibold text-body fs-15">{selectedVP.product?.name}</div>
-                                        <div className="text-muted small">Vendor: {selectedVP.vendor?.vendor_name}</div>
-                                        <div className="text-primary fw-bold mt-1">
-                                            Current Base Stock: {parseFloat(selectedVP.stock).toFixed(2)} {selectedVP.product?.base_uom?.symbol}
-                                        </div>
-                                    </div>
-
-                                    <div className="mb-3">
-                                        <label className="form-label small fw-semibold">Quantity to Add (+) *</label>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            min="0.01"
-                                            className="form-control"
-                                            placeholder="Enter incoming arrival quantity"
-                                            value={addStockForm.data.quantity_to_add}
-                                            onChange={(e) => addStockForm.setData('quantity_to_add', e.target.value)}
-                                            required
-                                        />
-                                    </div>
-
-                                    <div className="mb-3">
-                                        <label className="form-label small fw-semibold">Invoice / Challan Reference</label>
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            placeholder="e.g. INV-2026-904"
-                                            value={addStockForm.data.challan_or_invoice_no}
-                                            onChange={(e) => addStockForm.setData('challan_or_invoice_no', e.target.value)}
-                                        />
-                                    </div>
-
-                                    <div className="mb-3">
-                                        <label className="form-label small fw-semibold">Notes / Remarks</label>
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            placeholder="e.g. Shipment received from warehouse"
-                                            value={addStockForm.data.notes}
-                                            onChange={(e) => addStockForm.setData('notes', e.target.value)}
-                                        />
-                                    </div>
-                                </div>
-                                <div className="modal-footer">
-                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIsAddStockModalOpen(false)}>Cancel</button>
-                                    <button type="submit" className="btn btn-success btn-sm" disabled={addStockForm.processing}>
-                                        {addStockForm.processing ? 'Adding...' : '+ Add Stock'}
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* MODAL 3: EDIT PRICE, PACKAGING & STOCK ADJUSTMENT */}
+            {/* MODAL 2: EDIT VARIANTS, PRICES & AVAILABILITY */}
             {isEditModalOpen && selectedVP && (
                 <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)', overflowY: 'auto' }}>
                     <div className="modal-dialog modal-xl modal-dialog-centered my-3" style={{ maxHeight: '92vh' }}>
@@ -1261,14 +995,14 @@ export default function VendorStocksIndex({
                                 <div className="modal-header bg-primary text-white py-3 flex-shrink-0 d-flex justify-content-between align-items-center">
                                     <div>
                                         <h5 className="modal-title fw-bold mb-0 text-white">
-                                            <i className="ri-edit-line me-2"></i>Manage Vendor Product Stock & Packaging
+                                            <i className="ri-edit-line me-2"></i>Manage Vendor Variants & Pricing
                                         </h5>
-                                        <small className="opacity-75">Adjust inventory and configure vendor-specific unit pricing and loose sale rules</small>
+                                        <small className="opacity-75">Select which variants this vendor sells and set Selling Price, MRP & availability</small>
                                     </div>
                                     <div className="d-flex align-items-center gap-2">
                                         <FormTrainingButton
                                             onClick={() => setShowAssignTraining(true)}
-                                            label="Stock & Pricing Guide"
+                                            label="Pricing Guide"
                                             className="btn btn-light btn-sm text-primary fw-semibold d-inline-flex align-items-center gap-1 shadow-sm"
                                         />
                                         <button type="button" className="btn-close btn-close-white" onClick={() => setIsEditModalOpen(false)}></button>
@@ -1280,40 +1014,17 @@ export default function VendorStocksIndex({
                                             <div className="fw-bold text-body fs-15">{selectedVP.product?.name}</div>
                                             <div className="text-muted small">Vendor: {selectedVP.vendor?.vendor_name} ({selectedVP.vendor?.owner_name})</div>
                                         </div>
-                                        <div>
-                                            <span className="badge bg-info-subtle text-info border border-info-subtle px-2 py-1 fs-12">
-                                                Base Unit: {selectedVP.product?.base_uom?.name} ({selectedVP.product?.base_uom?.symbol})
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {/* Physical Stock Audit Adjustment */}
-                                    <div className="row g-3 mb-4 bg-body-secondary p-3 border rounded">
-                                        <div className="col-md-6">
-                                            <label className="form-label small fw-semibold text-body">
-                                                Target Base Stock ({selectedVP.product?.base_uom?.symbol})
-                                            </label>
+                                        <div className="form-check form-switch mb-0">
                                             <input
-                                                type="number"
-                                                step="0.01"
-                                                min="0"
-                                                className="form-control"
-                                                value={editForm.data.stock}
-                                                onChange={(e) => editForm.setData('stock', e.target.value)}
+                                                type="checkbox"
+                                                className="form-check-input cursor-pointer"
+                                                id="edit_is_available"
+                                                checked={editForm.data.is_available}
+                                                onChange={(e) => editForm.setData('is_available', e.target.checked)}
                                             />
-                                            <small className="text-muted">Modifying this will generate an automatic audit adjustment ledger passbook entry.</small>
-                                        </div>
-                                        <div className="col-md-6">
-                                            <label className="form-label small fw-semibold text-body">
-                                                Reason for Stock Count Audit
+                                            <label className="form-check-label fw-semibold small cursor-pointer" htmlFor="edit_is_available">
+                                                {editForm.data.is_available ? 'Available / Live in Store' : 'Out of Stock / Hidden'}
                                             </label>
-                                            <input
-                                                type="text"
-                                                className="form-control"
-                                                placeholder="e.g. Physical inventory cycle count difference"
-                                                value={editForm.data.reason}
-                                                onChange={(e) => editForm.setData('reason', e.target.value)}
-                                            />
                                         </div>
                                     </div>
 
@@ -1357,7 +1068,9 @@ export default function VendorStocksIndex({
                                             <table className="table table-bordered table-sm align-middle text-nowrap mb-0">
                                                 <thead className="table-light text-body-secondary small text-uppercase">
                                                     <tr>
-                                                        <th style={{ minWidth: '190px' }}>UOM (Selling Unit) *</th>
+                                                        <th style={{ width: '60px' }} className="text-center">Sell?</th>
+                                                        <th style={{ minWidth: '170px' }}>UOM (Selling Unit) *</th>
+                                                        <th style={{ minWidth: '140px' }}>Variant / Pack Label</th>
                                                         <th style={{ width: '120px' }}>Selling Price (₹) *</th>
                                                         <th style={{ width: '110px' }}>MRP (₹)</th>
                                                         <th style={{ width: '110px' }}>
@@ -1387,7 +1100,16 @@ export default function VendorStocksIndex({
                                                 </thead>
                                                 <tbody>
                                                     {editForm.data.pricing_matrix.map((row, index) => (
-                                                        <tr key={index} className={row.is_default_selling_unit ? 'table-primary-subtle' : ''}>
+                                                        <tr key={index} className={`${row.is_default_selling_unit ? 'table-primary-subtle' : ''} ${!row.is_active ? 'opacity-50' : ''}`}>
+                                                            <td className="text-center">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    className="form-check-input cursor-pointer"
+                                                                    checked={Boolean(row.is_active)}
+                                                                    onChange={(e) => updateEditMatrixRow(index, 'is_active', e.target.checked)}
+                                                                    title="Include this variant for this vendor"
+                                                                />
+                                                            </td>
                                                             <td>
                                                                 <SearchableSelect
                                                                     options={formattedUoms}
@@ -1397,6 +1119,15 @@ export default function VendorStocksIndex({
                                                                     nameKey="display_name"
                                                                     valueKey="id"
                                                                     size="sm"
+                                                                />
+                                                            </td>
+                                                            <td>
+                                                                <input
+                                                                    type="text"
+                                                                    className="form-control form-control-sm"
+                                                                    placeholder="e.g. 1 Kg Pack"
+                                                                    value={row.variant_label || ''}
+                                                                    onChange={(e) => updateEditMatrixRow(index, 'variant_label', e.target.value)}
                                                                 />
                                                             </td>
                                                             <td>
@@ -1524,12 +1255,6 @@ export default function VendorStocksIndex({
                 isOpen={showAssignTraining}
                 onClose={() => setShowAssignTraining(false)}
                 formKey="assignVendorProduct"
-            />
-
-            <FormTrainingModal
-                isOpen={showStockInwardTraining}
-                onClose={() => setShowStockInwardTraining(false)}
-                formKey="stockInward"
             />
         </AdminLayout>
     );

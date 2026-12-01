@@ -15,11 +15,25 @@ class AddToInventoryRequest extends BaseApiRequest
     {
         return [
             'product_id' => ['required', 'integer', 'exists:products,id'],
-            'stock' => ['required', 'numeric', 'min:0', 'max:9999999.99'],
-            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999.99'],
+            'stock' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
+            'is_available' => ['nullable', 'boolean'],
+            'amount' => ['required_without:pricing_matrix', 'nullable', 'numeric', 'min:0.01', 'max:9999999.99'],
             'mrp' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
             'min_order_qty' => ['nullable', 'numeric', 'min:0.01', 'max:999999.99'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'pricing_matrix' => ['nullable', 'array'],
+            'pricing_matrix.*.product_uom_price_id' => ['nullable', 'integer', 'exists:product_uom_prices,id'],
+            'pricing_matrix.*.uom_id' => ['required_with:pricing_matrix', 'integer', 'exists:units_of_measure,id'],
+            'pricing_matrix.*.variant_label' => ['nullable', 'string', 'max:120'],
+            'pricing_matrix.*.conversion_factor' => ['nullable', 'numeric', 'min:0.0001'],
+            'pricing_matrix.*.selling_price' => ['required_with:pricing_matrix', 'numeric', 'min:0.01'],
+            'pricing_matrix.*.mrp' => ['nullable', 'numeric', 'min:0'],
+            'pricing_matrix.*.allow_loose_sale' => ['nullable', 'boolean'],
+            'pricing_matrix.*.min_order_qty' => ['nullable', 'numeric', 'min:0.01'],
+            'pricing_matrix.*.step_qty' => ['nullable', 'numeric', 'min:0.01'],
+            'pricing_matrix.*.pack_contain_qty' => ['nullable', 'numeric', 'min:0.01'],
+            'pricing_matrix.*.is_default_selling_unit' => ['nullable', 'boolean'],
+            'pricing_matrix.*.is_active' => ['nullable', 'boolean'],
         ];
     }
 

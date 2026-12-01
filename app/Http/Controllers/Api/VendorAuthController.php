@@ -9,6 +9,7 @@ use App\Models\VendorProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
 class VendorAuthController extends Controller
@@ -198,6 +199,7 @@ class VendorAuthController extends Controller
                     'vendor_name' => $vendorProfile->vendor_name,
                     'owner_name' => $vendorProfile->owner_name,
                     'address' => $vendorProfile->address,
+                    'shop_banner_url' => $vendorProfile->shop_banner_url,
                     'city' => $vendorProfile->city?->name,
                     'state' => $vendorProfile->state?->name,
                     'pincode' => $vendorProfile->pincode,
@@ -221,6 +223,80 @@ class VendorAuthController extends Controller
             'data' => [
                 'user' => $user,
                 'vendor_profile' => $user->vendorProfile,
+            ],
+            'token_type' => 'Bearer',
+        ], 200);
+    }
+
+    /**
+     * Update authenticated vendor profile settings & shop banner.
+     *
+     * POST /api/vendor/profile
+     */
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $vendorProfile = $user->vendorProfile;
+
+        if (! $vendorProfile) {
+            return response()->json([
+                'auth_status' => true,
+                'res' => 'error',
+                'msg' => 'Vendor profile not found.',
+                'data' => [],
+                'token_type' => 'Bearer',
+            ], 404);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'vendor_name' => ['nullable', 'string', 'max:255'],
+            'owner_name' => ['nullable', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'pincode' => ['nullable', 'string', 'max:20'],
+            'supply_radius' => ['nullable', 'numeric', 'min:1', 'max:500'],
+            'shop_banner' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'remove_banner' => ['nullable', 'boolean'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'auth_status' => true,
+                'res' => 'error',
+                'msg' => $validator->errors()->first(),
+                'data' => $validator->errors(),
+                'token_type' => 'Bearer',
+            ], 422);
+        }
+
+        if ($request->boolean('remove_banner')) {
+            if ($vendorProfile->shop_banner) {
+                Storage::disk('public')->delete($vendorProfile->shop_banner);
+            }
+            $vendorProfile->shop_banner = null;
+        }
+
+        if ($request->hasFile('shop_banner')) {
+            if ($vendorProfile->shop_banner) {
+                Storage::disk('public')->delete($vendorProfile->shop_banner);
+            }
+            $vendorProfile->shop_banner = $request->file('shop_banner')->store('vendors/banners', 'public');
+        }
+
+        foreach (['vendor_name', 'owner_name', 'address', 'pincode', 'supply_radius'] as $field) {
+            if ($request->filled($field)) {
+                $vendorProfile->{$field} = $request->input($field);
+            }
+        }
+
+        $vendorProfile->save();
+        $vendorProfile->load(['state', 'city']);
+
+        return response()->json([
+            'auth_status' => true,
+            'res' => 'success',
+            'msg' => 'Vendor profile and shop banner updated successfully.',
+            'data' => [
+                'vendor_profile' => $vendorProfile,
             ],
             'token_type' => 'Bearer',
         ], 200);

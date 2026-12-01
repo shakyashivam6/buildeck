@@ -65,7 +65,7 @@ class AdminController extends Controller
             ->take(6)
             ->get()
             ->map(function (Product $p) {
-                $basePriceRecord = $p->uomPrices->firstWhere('uom_id', $p->base_uom_id)
+                $basePriceRecord = $p->uomPrices->firstWhere('is_default_selling_unit', true)
                     ?? $p->uomPrices->first();
 
                 return [
@@ -75,8 +75,8 @@ class AdminController extends Controller
                     'category' => $p->subCategory?->category?->name ?? 'General',
                     'sub_category' => $p->subCategory?->name ?? 'N/A',
                     'brand' => $p->brand?->name ?? 'Generic',
-                    'base_uom_code' => $p->baseUom?->code ?? '',
-                    'base_uom_name' => $p->baseUom?->name ?? '',
+                    'base_uom_code' => $basePriceRecord?->variant_label ?: ($basePriceRecord?->uom?->symbol ?? $p->baseUom?->code ?? ''),
+                    'base_uom_name' => $basePriceRecord?->variant_label ?: ($basePriceRecord?->uom?->name ?? $p->baseUom?->name ?? ''),
                     'base_price' => $basePriceRecord ? (float) $basePriceRecord->selling_price : null,
                     'allow_loose' => $basePriceRecord ? (bool) $basePriceRecord->allow_loose_sale : false,
                     'cover_image_url' => $p->cover_image_url,

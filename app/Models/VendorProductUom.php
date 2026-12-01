@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @property int $id
  * @property int $vendor_product_id
+ * @property int|null $product_uom_price_id
  * @property int $uom_id
+ * @property string|null $variant_label
  * @property float $conversion_factor
  * @property float $selling_price
  * @property float|null $mrp
@@ -41,7 +43,9 @@ class VendorProductUom extends Model
      */
     protected $fillable = [
         'vendor_product_id',
+        'product_uom_price_id',
         'uom_id',
+        'variant_label',
         'conversion_factor',
         'selling_price',
         'mrp',

@@ -40,9 +40,7 @@ export default function ProductsIndex({
         sku: '',
         sub_category_id: '',
         brand_id: '',
-        base_uom_id: '',
         description: '',
-        packing_rule_desc: '',
         cover_image: null,
         gallery_images: [],
         remove_cover: false,
@@ -50,6 +48,7 @@ export default function ProductsIndex({
         pricing_matrix: [
             {
                 uom_id: '',
+                variant_label: '',
                 conversion_factor: 1.0,
                 selling_price: '',
                 mrp: '',
@@ -68,11 +67,10 @@ export default function ProductsIndex({
         setData({
             ...data,
             sub_category_id: subCatId,
-            base_uom_id: selected ? selected.default_base_uom_id : data.base_uom_id,
-            packing_rule_desc: selected?.packing_rule_desc || data.packing_rule_desc,
             pricing_matrix: [
                 {
                     uom_id: selected ? selected.default_base_uom_id : '',
+                    variant_label: '',
                     conversion_factor: 1.0,
                     selling_price: '',
                     mrp: '',
@@ -144,6 +142,7 @@ export default function ProductsIndex({
             ...data.pricing_matrix,
             {
                 uom_id: '',
+                variant_label: '',
                 conversion_factor: 1.0,
                 selling_price: '',
                 mrp: '',
@@ -208,9 +207,7 @@ export default function ProductsIndex({
             sku: item.sku || '',
             sub_category_id: item.sub_category_id,
             brand_id: item.brand_id || '',
-            base_uom_id: item.base_uom_id,
             description: item.description || '',
-            packing_rule_desc: item.packing_rule_desc || '',
             cover_image: null,
             gallery_images: [],
             remove_cover: false,
@@ -218,6 +215,7 @@ export default function ProductsIndex({
             pricing_matrix: item.uom_prices && item.uom_prices.length > 0
                 ? item.uom_prices.map(p => ({
                     uom_id: p.uom_id,
+                    variant_label: p.variant_label || '',
                     conversion_factor: parseFloat(p.conversion_factor),
                     selling_price: parseFloat(p.selling_price),
                     mrp: p.mrp ? parseFloat(p.mrp) : '',
@@ -230,7 +228,8 @@ export default function ProductsIndex({
                 }))
                 : [
                     {
-                        uom_id: item.base_uom_id,
+                        uom_id: '',
+                        variant_label: '',
                         conversion_factor: 1.0,
                         selling_price: '',
                         mrp: '',
@@ -371,15 +370,14 @@ export default function ProductsIndex({
                                         <th>Product Name & SKU</th>
                                         <th>Sub-Category</th>
                                         <th>Brand</th>
-                                        <th>Base Unit</th>
-                                        <th>Configured Pricing Matrix (UOMs)</th>
+                                        <th>Configured Variants & Pricing Matrix</th>
                                         <th className="text-end">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {!products?.data || products.data.length === 0 ? (
                                         <tr>
-                                            <td colSpan="7" className="text-center py-5 text-muted">
+                                            <td colSpan="6" className="text-center py-5 text-muted">
                                                 <i className="ri-inbox-line fs-32 d-block mb-2"></i>
                                                 No products found matching criteria.
                                             </td>
@@ -426,11 +424,6 @@ export default function ProductsIndex({
                                                     </span>
                                                 </td>
                                                 <td>
-                                                    <span className="badge bg-secondary-subtle text-secondary border">
-                                                        {product.base_uom?.name} ({product.base_uom?.symbol})
-                                                    </span>
-                                                </td>
-                                                <td>
                                                     <div className="d-flex flex-wrap gap-1" style={{ maxWidth: '420px' }}>
                                                         {product.uom_prices && product.uom_prices.map((p) => (
                                                             <div
@@ -441,7 +434,7 @@ export default function ProductsIndex({
                                                                         : 'bg-light text-dark'
                                                                 }`}
                                                             >
-                                                                <span>{p.uom?.symbol}: ₹{parseFloat(p.selling_price).toFixed(2)}</span>
+                                                                <span>{p.variant_label ? `${p.variant_label} (${p.uom?.symbol})` : p.uom?.symbol}: ₹{parseFloat(p.selling_price).toFixed(2)}</span>
                                                                 <span className={`badge ms-1 p-0 px-1 ${p.allow_loose_sale ? 'bg-success text-white' : 'bg-secondary text-white'}`}>
                                                                     {p.allow_loose_sale ? 'Loose' : 'Pack'}
                                                                 </span>
@@ -512,26 +505,6 @@ export default function ProductsIndex({
                                 </div>
 
                                 <div className="col-md-3">
-                                    <label className="form-label fw-semibold d-flex align-items-center">
-                                        <span>SKU / Code <span className="text-danger">*</span></span>
-                                        <InfoTooltip
-                                            title="SKU / Unique Code"
-                                            content="Product ka unique stock code/model identifier jo warehouse tracking, billing aur ERP sync me use hota hai."
-                                            example="ULT-PPC-50KG (Cement), TISCON-12MM-550D (Steel), KAJ-PVT-2X2 (Tiles)"
-                                        />
-                                    </label>
-                                    <input
-                                        type="text"
-                                        className={`form-control ${errors.sku ? 'is-invalid' : ''}`}
-                                        value={data.sku}
-                                        onChange={(e) => setData('sku', e.target.value)}
-                                        placeholder="e.g. ULT-PPC-50KG"
-                                        required
-                                    />
-                                    {errors.sku && <div className="invalid-feedback">{errors.sku}</div>}
-                                </div>
-
-                                <div className="col-md-3">
                                     <label className="form-label fw-semibold">Sub-Category <span className="text-danger">*</span></label>
                                     <SearchableSelect
                                         options={subCategories}
@@ -543,51 +516,13 @@ export default function ProductsIndex({
                                     {errors.sub_category_id && <div className="invalid-feedback d-block">{errors.sub_category_id}</div>}
                                 </div>
 
-                                <div className="col-md-4">
+                                <div className="col-md-3">
                                     <label className="form-label fw-semibold">Approved Master Brand</label>
                                     <SearchableSelect
                                         options={[{ id: '', name: 'Generic / No Specific Brand' }, ...brands]}
                                         value={data.brand_id}
                                         onChange={(val) => setData('brand_id', val)}
                                         placeholder="Search Brand..."
-                                    />
-                                </div>
-
-                                <div className="col-md-4">
-                                    <label className="form-label fw-semibold d-flex align-items-center">
-                                        <span>Inventory Base UOM <span className="text-danger">*</span></span>
-                                        <InfoTooltip
-                                            title="Inventory Base UOM"
-                                            content="Standardized accounting unit (e.g. Kg, Sq.Ft, Meter, Piece). Sabhi conversions aur internal stock deduction isi unit me calculate hote hain."
-                                            example="Steel ka base unit Kg hai; chahe customer Rod khareede ya Tonne, stock Kg me deduct hoga."
-                                        />
-                                    </label>
-                                    <SearchableSelect
-                                        options={formattedUoms}
-                                        value={data.base_uom_id}
-                                        onChange={(val) => setData('base_uom_id', val)}
-                                        placeholder="Search Base Unit..."
-                                        nameKey="display_name"
-                                        valueKey="id"
-                                    />
-                                    <small className="text-muted fs-11">The standardized internal accounting unit (e.g. Kg, Sq.Ft, Meter, Piece)</small>
-                                </div>
-
-                                <div className="col-md-4">
-                                    <label className="form-label fw-semibold d-flex align-items-center">
-                                        <span>Packing / Sizing Rule</span>
-                                        <InfoTooltip
-                                            title="Packing / Sizing Rule"
-                                            content="Customer, transporter aur labor ko batata hai ki material factory se kis packaging form aur size me pack hokar aayega."
-                                            example="Tiles: 1 Box = 16 Sq. Ft. Coverage | Cement: Standard 50 Kg Moisture-Proof Bag | Pipes: 10ft Length"
-                                        />
-                                    </label>
-                                    <input
-                                        type="text"
-                                        className="form-control"
-                                        value={data.packing_rule_desc}
-                                        onChange={(e) => setData('packing_rule_desc', e.target.value)}
-                                        placeholder="e.g. Standard 50 Kg Moisture-Proof Bag"
                                     />
                                 </div>
 
@@ -760,8 +695,9 @@ export default function ProductsIndex({
                                 <table className="table table-bordered align-middle">
                                     <thead className="table-light fs-13">
                                         <tr>
-                                            <th style={{ minWidth: '190px' }}>UOM (Selling Unit) <span className="text-danger">*</span></th>
-                                            <th style={{ width: '130px' }}>Selling Price (₹) <span className="text-danger">*</span></th>
+                                            <th style={{ minWidth: '170px' }}>UOM (Selling Unit) <span className="text-danger">*</span></th>
+                                            <th style={{ minWidth: '150px' }}>Variant / Pack Label</th>
+                                            <th style={{ width: '120px' }}>Selling Price (₹) <span className="text-danger">*</span></th>
                                             <th style={{ width: '110px' }}>MRP (₹)</th>
                                             <th style={{ width: '140px' }}>
                                                 <div className="d-flex align-items-center justify-content-between">
@@ -825,7 +761,7 @@ export default function ProductsIndex({
                                     <tbody>
                                         {data.pricing_matrix.map((row, index) => (
                                             <tr key={index} className={row.is_default_selling_unit ? 'table-primary-subtle' : ''}>
-                                                <td style={{ minWidth: '190px' }}>
+                                                <td style={{ minWidth: '170px' }}>
                                                     <SearchableSelect
                                                         options={formattedUoms}
                                                         value={row.uom_id}
@@ -833,6 +769,15 @@ export default function ProductsIndex({
                                                         placeholder="Search Unit..."
                                                         nameKey="display_name"
                                                         valueKey="id"
+                                                    />
+                                                </td>
+                                                <td style={{ minWidth: '150px' }}>
+                                                    <input
+                                                        type="text"
+                                                        className="form-control form-control-sm"
+                                                        placeholder="e.g. 1 Kg Pack / 12m"
+                                                        value={row.variant_label || ''}
+                                                        onChange={(e) => updateMatrixRow(index, 'variant_label', e.target.value)}
                                                     />
                                                 </td>
                                                 <td>

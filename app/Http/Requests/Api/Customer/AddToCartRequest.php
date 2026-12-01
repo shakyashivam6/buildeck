@@ -16,7 +16,9 @@ class AddToCartRequest extends BaseApiRequest
         return [
             'vendor_id' => ['required', 'integer', 'exists:vendor_profiles,id'],
             'product_id' => ['required', 'integer', 'exists:products,id'],
-            'uom_id' => ['required', 'integer', 'exists:units_of_measure,id'],
+            'vendor_product_uom_id' => ['nullable', 'integer', 'exists:vendor_product_uoms,id'],
+            'product_uom_price_id' => ['nullable', 'integer', 'exists:product_uom_prices,id'],
+            'uom_id' => ['required_without:vendor_product_uom_id', 'nullable', 'integer', 'exists:units_of_measure,id'],
             'purchase_type' => ['required', 'string', 'in:package,loose'],
             'quantity' => ['required', 'numeric', 'min:0.01', 'max:999999.99'],
         ];
