@@ -203,6 +203,8 @@ class VendorAuthController extends Controller
                     'city' => $vendorProfile->city?->name,
                     'state' => $vendorProfile->state?->name,
                     'pincode' => $vendorProfile->pincode,
+                    'supply_radius' => $vendorProfile->supply_radius,
+                    'basic_delivery_charge' => (float) ($vendorProfile->basic_delivery_charge ?? 0),
                     'status' => $vendorProfile->status,
                 ] : null,
             ],
@@ -254,6 +256,7 @@ class VendorAuthController extends Controller
             'address' => ['nullable', 'string', 'max:500'],
             'pincode' => ['nullable', 'string', 'max:20'],
             'supply_radius' => ['nullable', 'numeric', 'min:1', 'max:500'],
+            'basic_delivery_charge' => ['nullable', 'numeric', 'min:0', 'max:99999.99'],
             'shop_banner' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'remove_banner' => ['nullable', 'boolean'],
         ]);
@@ -282,7 +285,7 @@ class VendorAuthController extends Controller
             $vendorProfile->shop_banner = $request->file('shop_banner')->store('vendors/banners', 'public');
         }
 
-        foreach (['vendor_name', 'owner_name', 'address', 'pincode', 'supply_radius'] as $field) {
+        foreach (['vendor_name', 'owner_name', 'address', 'pincode', 'supply_radius', 'basic_delivery_charge'] as $field) {
             if ($request->filled($field)) {
                 $vendorProfile->{$field} = $request->input($field);
             }

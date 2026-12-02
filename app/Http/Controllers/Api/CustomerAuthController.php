@@ -287,6 +287,7 @@ class CustomerAuthController extends Controller
                     'name' => $user->name,
                     'email' => $user->email,
                     'mobile' => $user->mobile,
+                    'alternate_mobile' => $user->alternate_mobile,
                     'role' => $user->role,
                     'status' => $user->status,
                     'address' => $user->address,
@@ -320,6 +321,7 @@ class CustomerAuthController extends Controller
                     'name' => $user->name,
                     'email' => $user->email,
                     'mobile' => $user->mobile,
+                    'alternate_mobile' => $user->alternate_mobile,
                     'role' => $user->role,
                     'status' => $user->status,
                     'address' => $user->address,
@@ -348,6 +350,8 @@ class CustomerAuthController extends Controller
 
         $validator = Validator::make($request->all(), [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'mobile' => ['sometimes', 'required', 'string', 'max:20', Rule::unique('users', 'mobile')->ignore($user->id)],
+            'alternate_mobile' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'address' => ['nullable', 'string'],
             'state_id' => ['nullable', 'exists:locations,id'],

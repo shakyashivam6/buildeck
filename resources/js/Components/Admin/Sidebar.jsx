@@ -56,6 +56,18 @@ export default function Sidebar() {
                 },
             ],
         },
+        {
+            title: 'Master',
+            icon: 'ri-settings-4-line',
+            id: 'sidebarMaster',
+            activePattern: 'admin.master.*',
+            children: [
+                {
+                    title: 'Checkout Rule',
+                    route: 'admin.master.checkout-rules',
+                },
+            ],
+        },
     ];
 
     useEffect(() => {

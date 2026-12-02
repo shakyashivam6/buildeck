@@ -19,6 +19,7 @@ use Spatie\Permission\Traits\HasRoles;
     'name',
     'email',
     'mobile',
+    'alternate_mobile',
     'role',
     'status',
     'password',

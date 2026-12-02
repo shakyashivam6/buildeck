@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\Catalog\CategoryController;
 use App\Http\Controllers\Admin\Catalog\ProductController;
 use App\Http\Controllers\Admin\Catalog\UnitOfMeasureController;
 use App\Http\Controllers\Admin\Catalog\VendorStockController;
+use App\Http\Controllers\Admin\Master\CheckoutRuleController;
 use App\Http\Controllers\Admin\Onboard\CustomerController;
 use App\Http\Controllers\Admin\Onboard\VendorController;
 use App\Http\Controllers\AdminController;
@@ -86,6 +87,12 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
         Route::post('vendor-stocks/{vendorProduct}/update', [VendorStockController::class, 'update'])->name('vendor-stocks.update');
         Route::post('vendor-stocks/{vendorProduct}/add-stock', [VendorStockController::class, 'addStock'])->name('vendor-stocks.add-stock');
         Route::post('vendor-stocks/{vendorProduct}/toggle-status', [VendorStockController::class, 'toggleStatus'])->name('vendor-stocks.toggle-status');
+    });
+
+    // ─── Master Settings ───────────────────────────────────────────────
+    Route::prefix('master')->name('master.')->group(function () {
+        Route::get('checkout-rules', [CheckoutRuleController::class, 'index'])->name('checkout-rules');
+        Route::post('checkout-rules', [CheckoutRuleController::class, 'update'])->name('checkout-rules.update');
     });
 });
 

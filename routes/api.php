@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Api\ApiSupportController;
+use App\Http\Controllers\Api\CashfreePaymentController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\CustomerCartController;
 use App\Http\Controllers\Api\CustomerProductCatalogController;
 use App\Http\Controllers\Api\FcmTokenController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\VendorAuthController;
 use App\Http\Controllers\Api\Vendor\VendorProductManagementController;
 use Illuminate\Http\Request;
@@ -12,6 +14,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('locations/states', [ApiSupportController::class, 'getStates']);
 Route::get('locations/cities/{stateId}', [ApiSupportController::class, 'getCities']);
+
+// Cashfree Payment Gateway Webhook & Redirect Callback
+Route::post('webhooks/cashfree', [CashfreePaymentController::class, 'webhook']);
+Route::get('customer/payments/cashfree/callback', [CashfreePaymentController::class, 'callback']);
 
 // Vendor APIs
 Route::prefix('vendor')->group(function () {
@@ -23,6 +29,9 @@ Route::prefix('vendor')->group(function () {
         Route::post('profile', [VendorAuthController::class, 'updateProfile']);
         Route::post('fcm-token', [FcmTokenController::class, 'update']);
         Route::delete('fcm-token', [FcmTokenController::class, 'destroy']);
+        Route::get('notifications', [NotificationController::class, 'index']);
+        Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead']);
         Route::post('logout', [VendorAuthController::class, 'logout']);
 
         // Vendor Product & Stock Management
@@ -61,9 +70,15 @@ Route::prefix('customer')->group(function () {
         Route::delete('fcm-token', [FcmTokenController::class, 'destroy']);
         Route::post('logout', [CustomerAuthController::class, 'logout']);
 
-        // Cart Management
+        // Cart Management & Checkout
         Route::get('cart', [CustomerCartController::class, 'getCart']);
         Route::post('cart/add', [CustomerCartController::class, 'addToCart']);
         Route::delete('cart/{id}', [CustomerCartController::class, 'removeFromCart']);
+        Route::get('checkout/summary', [CustomerCartController::class, 'checkoutSummary']);
+        Route::post('checkout', [CustomerCartController::class, 'checkout']);
+        Route::get('orders/{orderNumber}/payment-status', [CashfreePaymentController::class, 'status']);
+        Route::get('notifications', [NotificationController::class, 'index']);
+        Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead']);
     });
 });

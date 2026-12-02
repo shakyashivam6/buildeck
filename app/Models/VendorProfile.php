@@ -24,6 +24,7 @@ class VendorProfile extends Model
         'city_id',
         'pincode',
         'supply_radius',
+        'basic_delivery_charge',
         'lat',
         'long',
         'gst',

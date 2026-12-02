@@ -5,14 +5,31 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Customer\AddToCartRequest;
 use App\Models\CartItem;
+use App\Models\CheckoutRule;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\PaymentTransaction;
 use App\Models\Product;
 use App\Models\ProductUomPrice;
+use App\Models\User;
 use App\Models\VendorProduct;
+use App\Services\CashfreeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class CustomerCartController extends Controller
 {
+    /**
+     * Create a new controller instance.
+     */
+    public function __construct(
+        protected CashfreeService $cashfreeService,
+    ) {
+    }
     /**
      * Standard JSON error response helper.
      */
@@ -273,8 +290,295 @@ class CustomerCartController extends Controller
             ->get();
 
         $totalCartAmount = $cartItems->sum('total_price');
+        $items = $this->formatCartItems($cartItems);
 
-        $items = $cartItems->map(function (CartItem $item) {
+        $multiVendorWarning = $this->buildMultiVendorWarning($user->id);
+        $deliveryBreakdown = $this->buildVendorDeliveryBreakdown($cartItems);
+        $paymentDetails = CheckoutRule::current()->calculatePaymentDetails(
+            (float) $totalCartAmount,
+            $deliveryBreakdown['delivery_charge_total']
+        );
+        $paymentDetails['vendor_delivery_charges'] = $deliveryBreakdown['vendor_delivery_charges'];
+        $deliveryDetails = $this->buildDeliveryDetails($user);
+
+        return $this->successResponse('Cart items fetched successfully.', [
+            'items' => $items,
+            'total_items_count' => $cartItems->count(),
+            'total_cart_amount' => round((float) $totalCartAmount, 2),
+            'payment_details' => $paymentDetails,
+            'delivery_details' => $deliveryDetails,
+            'multi_vendor_warning' => $multiVendorWarning,
+        ]);
+    }
+
+    /**
+     * Get checkout payment details and delivery location readiness.
+     *
+     * GET /api/customer/checkout/summary
+     */
+    public function checkoutSummary(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $cartItems = CartItem::with(['product.baseUom', 'vendor', 'uom'])
+            ->where('user_id', $user->id)
+            ->latest()
+            ->get();
+
+        $itemsSubtotal = (float) $cartItems->sum('total_price');
+        $deliveryBreakdown = $this->buildVendorDeliveryBreakdown($cartItems);
+        $paymentDetails = CheckoutRule::current()->calculatePaymentDetails(
+            $itemsSubtotal,
+            $deliveryBreakdown['delivery_charge_total']
+        );
+        $paymentDetails['vendor_delivery_charges'] = $deliveryBreakdown['vendor_delivery_charges'];
+        $deliveryDetails = $this->buildDeliveryDetails($user);
+
+        return $this->successResponse('Checkout summary fetched successfully.', [
+            'items' => $this->formatCartItems($cartItems),
+            'total_items_count' => $cartItems->count(),
+            'payment_details' => $paymentDetails,
+            'delivery_details' => $deliveryDetails,
+            'multi_vendor_warning' => $this->buildMultiVendorWarning($user->id),
+        ]);
+    }
+
+    /**
+     * Validate delivery location/contact and return checkout payment details.
+     *
+     * POST /api/customer/checkout
+     */
+    public function checkout(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $cartItems = CartItem::with(['product.baseUom', 'vendor', 'uom'])
+            ->where('user_id', $user->id)
+            ->latest()
+            ->get();
+
+        if ($cartItems->isEmpty()) {
+            return $this->errorResponse('Your cart is empty. Please add products before checkout.', 422);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'address' => ['nullable', 'string', 'max:500'],
+            'lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'long' => ['nullable', 'numeric', 'between:-180,180'],
+            'mobile' => ['nullable', 'string', 'max:20', Rule::unique('users', 'mobile')->ignore($user->id)],
+            'alternate_mobile' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->errorResponse($validator->errors()->first(), 422, $validator->errors());
+        }
+
+        $validated = $validator->validated();
+
+        $effectiveAddress = $request->filled('address') ? trim((string) $validated['address']) : $user->address;
+        $effectiveLat = $request->has('lat') && $validated['lat'] !== null ? (float) $validated['lat'] : ($user->lat !== null ? (float) $user->lat : null);
+        $effectiveLong = $request->has('long') && $validated['long'] !== null ? (float) $validated['long'] : ($user->long !== null ? (float) $user->long : null);
+        $effectiveMobile = $request->filled('mobile') ? trim((string) $validated['mobile']) : $user->mobile;
+        $effectiveAlternateMobile = $request->exists('alternate_mobile')
+            ? ($validated['alternate_mobile'] !== null ? trim((string) $validated['alternate_mobile']) : null)
+            : $user->alternate_mobile;
+
+        $missingFields = [];
+        if (! is_string($effectiveAddress) || trim($effectiveAddress) === '') {
+            $missingFields[] = 'address';
+        }
+        if ($effectiveLat === null) {
+            $missingFields[] = 'lat';
+        }
+        if ($effectiveLong === null) {
+            $missingFields[] = 'long';
+        }
+        if (! is_string($effectiveMobile) || trim($effectiveMobile) === '') {
+            $missingFields[] = 'mobile';
+        }
+
+        if ($missingFields !== []) {
+            return $this->errorResponse(
+                'Please set your delivery address, GPS location (lat/long), and mobile number before checkout.',
+                422,
+                [
+                    'missing_fields' => $missingFields,
+                    'delivery_details' => $this->buildDeliveryDetails(
+                        $user,
+                        $effectiveAddress,
+                        $effectiveLat,
+                        $effectiveLong,
+                        $effectiveMobile,
+                        $effectiveAlternateMobile
+                    ),
+                ]
+            );
+        }
+
+        $user->update([
+            'address' => $effectiveAddress,
+            'lat' => $effectiveLat,
+            'long' => $effectiveLong,
+            'mobile' => $effectiveMobile,
+            'alternate_mobile' => $effectiveAlternateMobile !== '' ? $effectiveAlternateMobile : null,
+        ]);
+
+        $itemsSubtotal = (float) $cartItems->sum('total_price');
+        $deliveryBreakdown = $this->buildVendorDeliveryBreakdown($cartItems);
+        $paymentDetails = CheckoutRule::current()->calculatePaymentDetails(
+            $itemsSubtotal,
+            $deliveryBreakdown['delivery_charge_total']
+        );
+        $paymentDetails['vendor_delivery_charges'] = $deliveryBreakdown['vendor_delivery_charges'];
+
+        $vendorChargesById = collect($deliveryBreakdown['vendor_delivery_charges'])
+            ->keyBy('vendor_id');
+
+        [$order, $transaction] = DB::transaction(function () use (
+            $user,
+            $cartItems,
+            $paymentDetails,
+            $vendorChargesById,
+            $effectiveAddress,
+            $effectiveLat,
+            $effectiveLong,
+            $effectiveMobile,
+            $effectiveAlternateMobile
+        ): array {
+            $order = Order::create([
+                'order_number' => 'ORD-' . strtoupper(Str::random(10)),
+                'user_id' => $user->id,
+                'items_subtotal' => $paymentDetails['items_subtotal'],
+                'delivery_charge_total' => $paymentDetails['delivery_charge_total'],
+                'platform_fee' => $paymentDetails['platform_fee'],
+                'is_platform_fee_waived' => $paymentDetails['is_platform_fee_waived'],
+                'payable_platform_fee' => $paymentDetails['payable_platform_fee'],
+                'grand_total' => $paymentDetails['grand_total'],
+                'delivery_address' => $effectiveAddress,
+                'delivery_lat' => $effectiveLat,
+                'delivery_long' => $effectiveLong,
+                'delivery_mobile' => $effectiveMobile,
+                'delivery_alternate_mobile' => $effectiveAlternateMobile !== '' ? $effectiveAlternateMobile : null,
+                'payment_status' => 'pending',
+                'order_status' => 'pending_payment',
+            ]);
+
+            foreach ($cartItems as $item) {
+                $vendorCharge = (float) ($vendorChargesById[$item->vendor_id]['basic_delivery_charge'] ?? 0);
+
+                OrderItem::create([
+                    'order_id' => $order->id,
+                    'vendor_id' => $item->vendor_id,
+                    'product_id' => $item->product_id,
+                    'uom_id' => $item->uom_id,
+                    'variant_label' => $item->variant_label,
+                    'purchase_type' => $item->purchase_type,
+                    'quantity' => $item->quantity,
+                    'unit_price' => $item->unit_price,
+                    'total_price' => $item->total_price,
+                    'vendor_delivery_charge' => $vendorCharge,
+                ]);
+            }
+
+            $transaction = PaymentTransaction::create([
+                'order_id' => $order->id,
+                'user_id' => $user->id,
+                'gateway' => 'cashfree',
+                'amount' => $order->grand_total,
+                'currency' => 'INR',
+                'status' => 'initiated',
+            ]);
+
+            return [$order, $transaction];
+        });
+
+        $returnUrl = url('/api/customer/payments/cashfree/callback') . '?order_id={order_id}';
+        $notifyUrl = url('/api/webhooks/cashfree');
+
+        $cashfreeResult = $this->cashfreeService->createOrder($order, $user, $returnUrl, $notifyUrl);
+
+        $transaction->update([
+            'cf_order_id' => $cashfreeResult['cf_order_id'],
+            'payment_session_id' => $cashfreeResult['payment_session_id'],
+            'redirect_url' => $cashfreeResult['redirect_url'],
+            'raw_request' => $cashfreeResult['request_payload'],
+            'raw_response' => $cashfreeResult['raw_response'],
+            'status' => $cashfreeResult['success'] ? 'pending' : 'failed',
+        ]);
+
+        if (! $cashfreeResult['success']) {
+            return $this->errorResponse(
+                $cashfreeResult['error'] ?? 'Unable to initiate Cashfree payment.',
+                502,
+                [
+                    'order_number' => $order->order_number,
+                    'payment_status' => $order->payment_status,
+                ]
+            );
+        }
+
+        return $this->successResponse('Checkout initiated. Redirect to Cashfree to complete payment.', [
+            'items' => $this->formatCartItems($cartItems),
+            'total_items_count' => $cartItems->count(),
+            'payment_details' => $paymentDetails,
+            'delivery_details' => $this->buildDeliveryDetails($user->fresh()),
+            'multi_vendor_warning' => $this->buildMultiVendorWarning($user->id),
+            'order' => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'payment_status' => $order->payment_status,
+                'order_status' => $order->order_status,
+                'grand_total' => $order->grand_total,
+            ],
+            'cashfree' => [
+                'cf_order_id' => $cashfreeResult['cf_order_id'],
+                'payment_session_id' => $cashfreeResult['payment_session_id'],
+                'redirect_url' => $cashfreeResult['redirect_url'],
+            ],
+        ]);
+    }
+
+    /**
+     * Calculate per-vendor basic delivery charges for distinct vendors present in the cart.
+     *
+     * @param \Illuminate\Support\Collection<int, CartItem> $cartItems
+     * @return array{
+     *     delivery_charge_total: float,
+     *     vendor_delivery_charges: list<array{vendor_id: int, vendor_name: ?string, basic_delivery_charge: float}>
+     * }
+     */
+    protected function buildVendorDeliveryBreakdown($cartItems): array
+    {
+        $vendorBreakdown = [];
+        $totalDeliveryCharge = 0.0;
+
+        foreach ($cartItems->groupBy('vendor_id') as $vendorId => $items) {
+            $vendor = $items->first()?->vendor;
+            $charge = round((float) ($vendor?->basic_delivery_charge ?? 0), 2);
+            $totalDeliveryCharge += $charge;
+
+            $vendorBreakdown[] = [
+                'vendor_id' => (int) $vendorId,
+                'vendor_name' => $vendor?->vendor_name,
+                'basic_delivery_charge' => $charge,
+            ];
+        }
+
+        return [
+            'delivery_charge_total' => round($totalDeliveryCharge, 2),
+            'vendor_delivery_charges' => $vendorBreakdown,
+        ];
+    }
+
+    /**
+     * Format cart items for API responses.
+     *
+     * @param \Illuminate\Support\Collection<int, CartItem> $cartItems
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    protected function formatCartItems($cartItems)
+    {
+        return $cartItems->map(function (CartItem $item) {
             return [
                 'id' => $item->id,
                 'product_id' => $item->product_id,
@@ -293,15 +597,50 @@ class CustomerCartController extends Controller
                 'total_price' => (float) $item->total_price,
             ];
         });
+    }
 
-        $multiVendorWarning = $this->buildMultiVendorWarning($user->id);
+    /**
+     * Build standardized delivery location and contact details for a customer.
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildDeliveryDetails(
+        User $user,
+        ?string $address = null,
+        ?float $lat = null,
+        ?float $long = null,
+        ?string $mobile = null,
+        ?string $alternateMobile = null
+    ): array {
+        $resolvedAddress = $address ?? $user->address;
+        $resolvedLat = $lat ?? ($user->lat !== null ? (float) $user->lat : null);
+        $resolvedLong = $long ?? ($user->long !== null ? (float) $user->long : null);
+        $resolvedMobile = $mobile ?? $user->mobile;
+        $resolvedAlternateMobile = $alternateMobile ?? $user->alternate_mobile;
 
-        return $this->successResponse('Cart items fetched successfully.', [
-            'items' => $items,
-            'total_items_count' => $cartItems->count(),
-            'total_cart_amount' => round((float) $totalCartAmount, 2),
-            'multi_vendor_warning' => $multiVendorWarning,
-        ]);
+        $missingFields = [];
+        if (! is_string($resolvedAddress) || trim($resolvedAddress) === '') {
+            $missingFields[] = 'address';
+        }
+        if ($resolvedLat === null) {
+            $missingFields[] = 'lat';
+        }
+        if ($resolvedLong === null) {
+            $missingFields[] = 'long';
+        }
+        if (! is_string($resolvedMobile) || trim($resolvedMobile) === '') {
+            $missingFields[] = 'mobile';
+        }
+
+        return [
+            'address' => $resolvedAddress,
+            'lat' => $resolvedLat,
+            'long' => $resolvedLong,
+            'mobile' => $resolvedMobile,
+            'alternate_mobile' => $resolvedAlternateMobile,
+            'is_delivery_ready' => $missingFields === [],
+            'missing_fields' => $missingFields,
+        ];
     }
 
     /**
