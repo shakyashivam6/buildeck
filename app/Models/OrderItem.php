@@ -17,6 +17,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'unit_price',
     'total_price',
     'vendor_delivery_charge',
+    'vendor_status',
+    'vendor_reviewed_at',
+    'vendor_rejection_reason',
 ])]
 class OrderItem extends Model
 {
@@ -32,6 +35,7 @@ class OrderItem extends Model
             'unit_price' => 'float',
             'total_price' => 'float',
             'vendor_delivery_charge' => 'float',
+            'vendor_reviewed_at' => 'datetime',
         ];
     }
 

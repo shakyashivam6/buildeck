@@ -68,6 +68,12 @@ export default function Sidebar() {
                 },
             ],
         },
+        {
+            title: 'Order History',
+            icon: 'ri-file-list-3-line',
+            route: 'admin.orders.history',
+            activePattern: 'admin.orders.*',
+        },
     ];
 
     useEffect(() => {

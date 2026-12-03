@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\CustomerProductCatalogController;
 use App\Http\Controllers\Api\FcmTokenController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\VendorAuthController;
+use App\Http\Controllers\Api\Vendor\VendorOrderController;
 use App\Http\Controllers\Api\Vendor\VendorProductManagementController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -44,6 +45,14 @@ Route::prefix('vendor')->group(function () {
             Route::post('{id}/add-stock', [VendorProductManagementController::class, 'addStock']);
             Route::patch('{id}/toggle-status', [VendorProductManagementController::class, 'toggleStatus']);
             Route::get('{id}/stock-ledger', [VendorProductManagementController::class, 'stockLedger']);
+        });
+
+        // Vendor Order Review & Acceptance
+        Route::prefix('orders')->group(function () {
+            Route::get('/', [VendorOrderController::class, 'index']);
+            Route::get('{orderId}', [VendorOrderController::class, 'show']);
+            Route::post('{orderId}/accept', [VendorOrderController::class, 'accept']);
+            Route::post('{orderId}/reject', [VendorOrderController::class, 'reject']);
         });
     });
 });

@@ -35,10 +35,16 @@ class ProductController extends Controller
         }
 
         if ($request->filled('search')) {
-            $search = $request->string('search');
+            $search = trim($request->string('search')->toString());
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('sku', 'like', "%{$search}%");
+                    ->orWhere('sku', 'like', "%{$search}%")
+                    ->orWhereHas('brand', function ($brandQuery) use ($search) {
+                        $brandQuery->where('name', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('subCategory', function ($subCatQuery) use ($search) {
+                        $subCatQuery->where('name', 'like', "%{$search}%");
+                    });
             });
         }
 

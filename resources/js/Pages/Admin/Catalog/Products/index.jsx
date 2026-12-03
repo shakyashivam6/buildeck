@@ -2,8 +2,8 @@ import AdminLayout from "@/Layouts/AdminLayout";
 import SearchableSelect from "@/Components/SearchableSelect";
 import InfoTooltip from "@/Components/InfoTooltip";
 import FormTrainingModal, { FormTrainingButton } from "@/Components/FormTrainingModal";
-import { Head, useForm, router } from "@inertiajs/react";
-import { useState, useMemo } from "react";
+import { Head, Link, useForm, router } from "@inertiajs/react";
+import { useState, useMemo, useEffect, useRef } from "react";
 
 export default function ProductsIndex({
     products = { data: [] },
@@ -18,6 +18,7 @@ export default function ProductsIndex({
 
     const [searchQuery, setSearchQuery] = useState(filters.search || '');
     const [subCatFilter, setSubCatFilter] = useState(filters.sub_category_id || '');
+    const isInitialFilterMount = useRef(true);
 
     // Formatted UOMs with symbols for searchable dropdowns
     const formattedUoms = useMemo(() => {
@@ -273,12 +274,34 @@ export default function ProductsIndex({
         }
     };
 
+    const applyProductFilters = (searchVal, subCatVal) => {
+        const params = {};
+        if (searchVal) params.search = searchVal;
+        if (subCatVal) params.sub_category_id = subCatVal;
+
+        router.get(route('admin.catalog.products'), params, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
+
+    useEffect(() => {
+        if (isInitialFilterMount.current) {
+            isInitialFilterMount.current = false;
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            applyProductFilters(searchQuery, subCatFilter);
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [searchQuery, subCatFilter]);
+
     const handleFilterSubmit = (e) => {
         e.preventDefault();
-        router.get(route('admin.catalog.products'), {
-            search: searchQuery,
-            sub_category_id: subCatFilter,
-        }, { preserveState: true });
+        applyProductFilters(searchQuery, subCatFilter);
     };
 
     return (
@@ -334,10 +357,20 @@ export default function ProductsIndex({
                                     <input
                                         type="text"
                                         className="form-control"
-                                        placeholder="Search by product name or SKU..."
+                                        placeholder="Search by product name, SKU, brand, or category..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
                                     />
+                                    {searchQuery && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline-secondary"
+                                            onClick={() => setSearchQuery('')}
+                                            title="Clear search"
+                                        >
+                                            <i className="ri-close-line"></i>
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                             <div className="col-md-4">
@@ -467,6 +500,38 @@ export default function ProductsIndex({
                             </table>
                         </div>
                     </div>
+                    {products?.links && products.links.length > 3 && (
+                        <div className="card-footer bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div className="text-muted fs-13">
+                                Showing {products.from || 0} to {products.to || 0} of {products.total || 0} products
+                            </div>
+                            <nav>
+                                <ul className="pagination pagination-sm mb-0">
+                                    {products.links.map((link, idx) => (
+                                        <li
+                                            key={idx}
+                                            className={`page-item ${link.active ? 'active' : ''} ${!link.url ? 'disabled' : ''}`}
+                                        >
+                                            {link.url ? (
+                                                <Link
+                                                    href={link.url}
+                                                    className="page-link"
+                                                    preserveState
+                                                    preserveScroll
+                                                    dangerouslySetInnerHTML={{ __html: link.label }}
+                                                />
+                                            ) : (
+                                                <span
+                                                    className="page-link"
+                                                    dangerouslySetInnerHTML={{ __html: link.label }}
+                                                />
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </nav>
+                        </div>
+                    )}
                 </div>
             )}
 

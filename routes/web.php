@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\Catalog\VendorStockController;
 use App\Http\Controllers\Admin\Master\CheckoutRuleController;
 use App\Http\Controllers\Admin\Onboard\CustomerController;
 use App\Http\Controllers\Admin\Onboard\VendorController;
+use App\Http\Controllers\Admin\Orders\OrderHistoryController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\Item\ItemController;
 use App\Http\Controllers\ProfileController;
@@ -93,6 +94,11 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::prefix('master')->name('master.')->group(function () {
         Route::get('checkout-rules', [CheckoutRuleController::class, 'index'])->name('checkout-rules');
         Route::post('checkout-rules', [CheckoutRuleController::class, 'update'])->name('checkout-rules.update');
+    });
+
+    // ─── Orders ─────────────────────────────────────────────────────────
+    Route::prefix('orders')->name('orders.')->group(function () {
+        Route::get('history', [OrderHistoryController::class, 'index'])->name('history');
     });
 });
 
