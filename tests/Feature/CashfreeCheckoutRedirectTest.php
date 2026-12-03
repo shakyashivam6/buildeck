@@ -185,6 +185,7 @@ class CashfreeCheckoutRedirectTest extends TestCase
             ->assertJsonPath('data.payment_details.grand_total', 950)
             ->assertJsonPath('data.cashfree.cf_order_id', '99887766')
             ->assertJsonPath('data.cashfree.payment_session_id', 'session_abc123')
+            ->assertJsonPath('data.cashfree.environment', 'SANDBOX')
             ->assertJsonPath('data.cashfree.redirect_url', 'https://sandbox.cashfree.com/pg/view/sessions/checkout/session_abc123');
 
         $orderNumber = $response->json('data.order.order_number');

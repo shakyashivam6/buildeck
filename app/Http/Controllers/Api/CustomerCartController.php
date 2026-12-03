@@ -533,6 +533,7 @@ class CustomerCartController extends Controller
             'cashfree' => [
                 'cf_order_id' => $cashfreeResult['cf_order_id'],
                 'payment_session_id' => $cashfreeResult['payment_session_id'],
+                'environment' => $this->cashfreeService->getEnvironment(),
                 'redirect_url' => $cashfreeResult['redirect_url'],
             ],
         ]);

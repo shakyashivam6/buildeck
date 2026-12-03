@@ -44,6 +44,16 @@ class CashfreeService
     }
 
     /**
+     * Get the normalized Cashfree SDK environment flag ("SANDBOX" or "PRODUCTION").
+     */
+    public function getEnvironment(): string
+    {
+        $env = strtoupper((string) config('services.cashfree.env', 'sandbox'));
+
+        return $env === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
+    }
+
+    /**
      * Create a Cashfree PG order and return session & redirect details.
      *
      * @return array{

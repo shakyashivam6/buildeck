@@ -17,6 +17,7 @@ Route::get('locations/cities/{stateId}', [ApiSupportController::class, 'getCitie
 
 // Cashfree Payment Gateway Webhook & Redirect Callback
 Route::post('webhooks/cashfree', [CashfreePaymentController::class, 'webhook']);
+Route::post('customer/payments/cashfree/callback', [CashfreePaymentController::class, 'webhook']);
 Route::get('customer/payments/cashfree/callback', [CashfreePaymentController::class, 'callback']);
 
 // Vendor APIs

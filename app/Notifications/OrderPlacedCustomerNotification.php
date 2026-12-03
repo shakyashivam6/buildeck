@@ -2,11 +2,14 @@
 
 namespace App\Notifications;
 
+use App\Mail\OrderPlacedMail;
 use App\Models\Order;
 use App\Notifications\Channels\FcmChannel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Mail\Mailable;
 use Illuminate\Notifications\Notification;
+use Illuminate\Notifications\Messages\MailMessage;
 
 class OrderPlacedCustomerNotification extends Notification implements ShouldQueue
 {
@@ -27,7 +30,11 @@ class OrderPlacedCustomerNotification extends Notification implements ShouldQueu
      */
     public function via(object $notifiable): array
     {
-        return ['database', FcmChannel::class];
+        $channels = ['database', FcmChannel::class];
+
+        if (!empty($notifiable->email)) {
+            $channels[] = 'mail';
+        }
     }
 
     /**
@@ -70,5 +77,18 @@ class OrderPlacedCustomerNotification extends Notification implements ShouldQueu
                 'grand_total' => $this->order->grand_total,
             ],
         ];
+    }
+
+    public function toMail(object $notifiable): Mailable
+    {
+        return (new OrderPlacedMail($this->order, $notifiable->name ?? null))
+            ->to($notifiable->email);
+        // $amount = number_format((float) $this->order->grand_total, 2);
+
+        // return (new MailMessage())
+        //     ->subject("Order Confirmed - {$this->order->order_number}")
+        //     ->greeting("Hello {$notifiable->name},")
+        //     ->line("Your order {$this->order->order_number} of ₹{$amount} has been placed successfully.")
+        //     ->line('Thank you for shopping with us!');
     }
 }
