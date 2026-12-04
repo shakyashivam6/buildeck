@@ -54,7 +54,7 @@ class FcmNotificationTest extends TestCase
 
         $this->assertSame('vendor-device-token-abc', $vendor->fresh()->fcm_token);
 
-        $deleteResponse = $this->deleteJson('/api/vendor/fcm-token');
+        $deleteResponse = $this->postJson('/api/vendor/fcm-token/remove');
 
         $deleteResponse->assertOk()
             ->assertJson([
@@ -91,7 +91,7 @@ class FcmNotificationTest extends TestCase
 
         $this->assertSame('customer-device-token-xyz', $customer->fresh()->fcm_token);
 
-        $this->deleteJson('/api/customer/fcm-token')->assertOk();
+        $this->postJson('/api/customer/fcm-token/remove')->assertOk();
         $this->assertNull($customer->fresh()->fcm_token);
     }
 

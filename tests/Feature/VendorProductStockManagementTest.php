@@ -172,7 +172,7 @@ class VendorProductStockManagementTest extends TestCase
             'is_available' => true,
         ]);
 
-        $response = $this->putJson("/api/vendor/products/{$vendorProduct->id}/update", [
+        $response = $this->postJson("/api/vendor/products/{$vendorProduct->id}/update", [
             'amount' => 395.00,
             'mrp' => 420.00,
             'is_available' => false,
@@ -284,7 +284,7 @@ class VendorProductStockManagementTest extends TestCase
             ->assertJsonPath('data.total_cart_amount', 1140);
 
         // Delete from cart
-        $deleteResponse = $this->deleteJson("/api/customer/cart/{$cartItem->id}");
+        $deleteResponse = $this->postJson("/api/customer/cart/{$cartItem->id}/remove");
         $deleteResponse->assertStatus(200)
             ->assertJsonPath('res', 'success');
 

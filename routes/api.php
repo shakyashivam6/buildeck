@@ -30,7 +30,7 @@ Route::prefix('vendor')->group(function () {
         Route::get('profile', [VendorAuthController::class, 'profile']);
         Route::post('profile', [VendorAuthController::class, 'updateProfile']);
         Route::post('fcm-token', [FcmTokenController::class, 'update']);
-        Route::delete('fcm-token', [FcmTokenController::class, 'destroy']);
+        Route::post('fcm-token/remove', [FcmTokenController::class, 'destroy']);
         Route::get('notifications', [NotificationController::class, 'index']);
         Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead']);
         Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead']);
@@ -41,9 +41,9 @@ Route::prefix('vendor')->group(function () {
             Route::get('catalog', [VendorProductManagementController::class, 'catalog']);
             Route::get('my-inventory', [VendorProductManagementController::class, 'myInventory']);
             Route::post('add-to-inventory', [VendorProductManagementController::class, 'addToInventory']);
-            Route::put('{id}/update', [VendorProductManagementController::class, 'updateStockAndAmount']);
+            Route::post('{id}/update', [VendorProductManagementController::class, 'updateStockAndAmount']);
             Route::post('{id}/add-stock', [VendorProductManagementController::class, 'addStock']);
-            Route::patch('{id}/toggle-status', [VendorProductManagementController::class, 'toggleStatus']);
+            Route::post('{id}/toggle-status', [VendorProductManagementController::class, 'toggleStatus']);
             Route::get('{id}/stock-ledger', [VendorProductManagementController::class, 'stockLedger']);
         });
 
@@ -77,13 +77,13 @@ Route::prefix('customer')->group(function () {
         Route::get('profile', [CustomerAuthController::class, 'profile']);
         Route::post('profile', [CustomerAuthController::class, 'updateProfile']);
         Route::post('fcm-token', [FcmTokenController::class, 'update']);
-        Route::delete('fcm-token', [FcmTokenController::class, 'destroy']);
+        Route::post('fcm-token/remove', [FcmTokenController::class, 'destroy']);
         Route::post('logout', [CustomerAuthController::class, 'logout']);
 
         // Cart Management & Checkout
         Route::get('cart', [CustomerCartController::class, 'getCart']);
         Route::post('cart/add', [CustomerCartController::class, 'addToCart']);
-        Route::delete('cart/{id}', [CustomerCartController::class, 'removeFromCart']);
+        Route::post('cart/{id}/remove', [CustomerCartController::class, 'removeFromCart']);
         Route::get('checkout/summary', [CustomerCartController::class, 'checkoutSummary']);
         Route::post('checkout', [CustomerCartController::class, 'checkout']);
         Route::get('orders/{orderNumber}/payment-status', [CashfreePaymentController::class, 'status']);

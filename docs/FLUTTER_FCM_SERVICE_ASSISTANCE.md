@@ -163,12 +163,12 @@ class FcmService {
 All endpoints below require `Authorization: Bearer <sanctum_token>` and `Accept: application/json`.
 
 ### A. Register & Remove FCM Token
-Call `POST` immediately after **login** (and whenever `onTokenRefresh` fires). Call `DELETE` on **logout**.
+Call `POST` immediately after **login** (and whenever `onTokenRefresh` fires). Call `POST .../remove` on **logout**.
 
 | App | Register Token | Remove Token (Logout) |
 | :--- | :--- | :--- |
-| **Customer App** | `POST /api/customer/fcm-token` | `DELETE /api/customer/fcm-token` |
-| **Vendor App** | `POST /api/vendor/fcm-token` | `DELETE /api/vendor/fcm-token` |
+| **Customer App** | `POST /api/customer/fcm-token` | `POST /api/customer/fcm-token/remove` |
+| **Vendor App** | `POST /api/vendor/fcm-token` | `POST /api/vendor/fcm-token/remove` |
 
 **Request Body (`POST`):**
 ```json

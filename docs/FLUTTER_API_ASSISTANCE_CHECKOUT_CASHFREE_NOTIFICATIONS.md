@@ -182,10 +182,10 @@ Both endpoints return `payment_details` and `delivery_details` inside `data`:
 Call this right after login or when FCM token refreshes:
 - **Customer:**
   - `POST /api/customer/fcm-token` with `{ "fcm_token": "<device_token>" }`
-  - `DELETE /api/customer/fcm-token` (on logout)
+  - `POST /api/customer/fcm-token/remove` (on logout)
 - **Vendor:**
   - `POST /api/vendor/fcm-token` with `{ "fcm_token": "<device_token>" }`
-  - `DELETE /api/vendor/fcm-token` (on logout)
+  - `POST /api/vendor/fcm-token/remove` (on logout)
 
 ### B. Post-Payment Notification Payloads
 When payment becomes `paid`, the backend queued event listener (`OrderPaid` -> `SendOrderPaidNotifications`) sends both **FCM push** and **In-App Bell** notifications:
