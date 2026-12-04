@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Onboard;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Support\SupportController;
+use App\Jobs\SendAccountCredentialsJob;
 use App\Models\CustomerProfile;
 use App\Models\Location;
 use App\Models\User;
@@ -176,8 +177,9 @@ class CustomerController extends Controller
             return back()->with('error', 'Login credentials can only be generated for Approved customers. Please approve the customer first.');
         }
 
-        $request->validate([
+        $validated = $request->validate([
             'password' => ['nullable', 'string', 'min:6'],
+            'share_credentials' => ['nullable', 'boolean'],
         ]);
 
         $plainPassword = $request->filled('password')
@@ -196,6 +198,16 @@ class CustomerController extends Controller
 
         CustomerProfile::firstOrCreate(['user_id' => $customer->id]);
 
+        $sharedMessage = '';
+        if ((bool) ($validated['share_credentials'] ?? false)) {
+            if (filled($customer->email)) {
+                SendAccountCredentialsJob::dispatch($customer, $plainPassword, 'Customer');
+                $sharedMessage = ' Credentials email queued for delivery.';
+            } else {
+                $sharedMessage = ' (Skipped email: customer has no email address.)';
+            }
+        }
+
         return back()->with('generated_credentials', [
             'customer_id' => $customer->id,
             'name' => $customer->name,
@@ -203,6 +215,6 @@ class CustomerController extends Controller
             'mobile' => $customer->mobile,
             'email' => $customer->email,
             'password' => $plainPassword,
-        ])->with('success', 'Customer login credentials generated successfully!');
+        ])->with('success', 'Customer login credentials generated successfully!' . $sharedMessage);
     }
 }

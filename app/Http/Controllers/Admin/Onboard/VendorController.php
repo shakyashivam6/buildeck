@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Onboard;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Support\SupportController;
+use App\Jobs\SendAccountCredentialsJob;
 use App\Models\Location;
 use App\Models\User;
 use App\Models\VendorProfile;
@@ -24,7 +25,8 @@ class VendorController extends Controller
      */
     public function __construct(
         protected GoogleMapsService $googleMapsService
-    ) {}
+    ) {
+    }
 
     public function index(): Response
     {
@@ -164,8 +166,9 @@ class VendorController extends Controller
             return back()->with('error', 'Login credentials can only be generated for Approved vendors. Please approve the vendor first.');
         }
 
-        $request->validate([
+        $validated = $request->validate([
             'password' => ['nullable', 'string', 'min:6'],
+            'share_credentials' => ['nullable', 'boolean'],
         ]);
 
         $plainPassword = $request->filled('password')
@@ -210,6 +213,16 @@ class VendorController extends Controller
         // Link user to vendor profile
         $vendor->update(['user_id' => $user->id]);
 
+        $sharedMessage = '';
+        if ((bool) ($validated['share_credentials'] ?? false)) {
+            if (filled($user->email)) {
+                SendAccountCredentialsJob::dispatch($user, $plainPassword, 'Vendor', $vendor->vendor_name);
+                $sharedMessage = ' Credentials email queued for delivery.';
+            } else {
+                $sharedMessage = ' (Skipped email: vendor has no email address.)';
+            }
+        }
+
         return back()->with('generated_credentials', [
             'vendor_id' => $vendor->id,
             'vendor_name' => $vendor->vendor_name,
@@ -217,7 +230,7 @@ class VendorController extends Controller
             'login_id' => $user->mobile,
             'email' => $user->email,
             'password' => $plainPassword,
-        ])->with('success', 'Vendor login credentials generated successfully!');
+        ])->with('success', 'Vendor login credentials generated successfully!' . $sharedMessage);
     }
 
 }
