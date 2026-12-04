@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\ApiSupportController;
 use App\Http\Controllers\Api\CashfreePaymentController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\CustomerCartController;
+use App\Http\Controllers\Api\CustomerOrderController;
 use App\Http\Controllers\Api\CustomerProductCatalogController;
 use App\Http\Controllers\Api\FcmTokenController;
 use App\Http\Controllers\Api\NotificationController;
@@ -86,6 +87,8 @@ Route::prefix('customer')->group(function () {
         Route::post('cart/{id}/remove', [CustomerCartController::class, 'removeFromCart']);
         Route::get('checkout/summary', [CustomerCartController::class, 'checkoutSummary']);
         Route::post('checkout', [CustomerCartController::class, 'checkout']);
+        Route::get('orders', [CustomerOrderController::class, 'index']);
+        Route::get('orders/{orderNumber}', [CustomerOrderController::class, 'show']);
         Route::get('orders/{orderNumber}/payment-status', [CashfreePaymentController::class, 'status']);
         Route::get('notifications', [NotificationController::class, 'index']);
         Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead']);
