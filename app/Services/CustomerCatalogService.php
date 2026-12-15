@@ -75,15 +75,22 @@ class CustomerCatalogService
             });
         }
 
-        // Bounding box pre-filter for performance
-        $maxRadius = 100.0;
+        // Bounding box pre-filter for performance, respecting the largest configured supply radius
+        $maxSupplyRadius = (float) (clone $query)->max('supply_radius');
+        $maxRadius = max($defaultRadius, $maxSupplyRadius);
         $latDelta = $maxRadius / 111.0;
-        $cosLat = cos(deg2rad($customerLat));
-        $longDelta = $maxRadius / (111.0 * ($cosLat != 0 ? abs($cosLat) : 1));
+        $cosLat = abs(cos(deg2rad($customerLat)));
+        $longDelta = $cosLat > 0.01 ? ($maxRadius / (111.0 * $cosLat)) : 180.0;
 
-        $vendors = $query->whereBetween('lat', [$customerLat - abs($latDelta), $customerLat + abs($latDelta)])
-            ->whereBetween('long', [$customerLong - abs($longDelta), $customerLong + abs($longDelta)])
-            ->get();
+        if ($latDelta < 90.0 && $longDelta < 180.0
+            && ($customerLong - $longDelta) >= -180.0
+            && ($customerLong + $longDelta) <= 180.0
+        ) {
+            $query->whereBetween('lat', [$customerLat - $latDelta, $customerLat + $latDelta])
+                ->whereBetween('long', [$customerLong - $longDelta, $customerLong + $longDelta]);
+        }
+
+        $vendors = $query->get();
 
         return $vendors->filter(function ($vendor) use ($customerLat, $customerLong, $defaultRadius) {
             $distance = self::haversineDistance($customerLat, $customerLong, (float) $vendor->lat, (float) $vendor->long);

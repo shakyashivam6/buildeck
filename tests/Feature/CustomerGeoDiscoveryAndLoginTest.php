@@ -379,4 +379,45 @@ class CustomerGeoDiscoveryAndLoginTest extends TestCase
         $shopRes->assertStatus(200)
             ->assertJsonPath('data.vendor.shop_banner_url', $bannerUrl);
     }
+
+    public function test_vendor_with_large_supply_radius_beyond_100km_is_returned_for_item(): void
+    {
+        $noidaVendorUser = User::create([
+            'name' => 'Noida Wide Vendor',
+            'mobile' => '9333333333',
+            'email' => 'noida@example.com',
+            'role' => 'vendor',
+            'status' => 'approved',
+            'password' => Hash::make('password123'),
+            'state_id' => $this->customerUser->state_id,
+            'city_id' => $this->customerUser->city_id,
+        ]);
+
+        $noidaVendorProfile = VendorProfile::create([
+            'user_id' => $noidaVendorUser->id,
+            'vendor_name' => 'Noida Pan-India Suppliers',
+            'owner_name' => 'Amit Verma',
+            'address' => 'Sector 62, Noida',
+            'lat' => 28.51786610,
+            'long' => 77.38340410,
+            'supply_radius' => 30000.00,
+            'status' => 'approved',
+        ]);
+
+        VendorProduct::create([
+            'vendor_id' => $noidaVendorProfile->id,
+            'product_id' => $this->cementProduct->id,
+            'stock' => 500.00,
+            'amount' => 395.00,
+            'is_available' => true,
+        ]);
+
+        $response = $this->getJson("/api/customer/products/{$this->cementProduct->id}?lat=26.8767634&long=80.9943512");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('res', 'success');
+
+        $vendorIds = collect($response->json('data.nearby_vendors'))->pluck('vendor_id')->all();
+        $this->assertContains($noidaVendorProfile->id, $vendorIds);
+    }
 }

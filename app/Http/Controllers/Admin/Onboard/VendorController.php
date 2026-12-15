@@ -230,7 +230,7 @@ class VendorController extends Controller
             'login_id' => $user->mobile,
             'email' => $user->email,
             'password' => $plainPassword,
-        ])->with('success', 'Vendor login credentials generated successfully!' . $sharedMessage);
+        ])->with('success', 'Vendor login credentials generated successfully! | ' . $sharedMessage);
     }
 
 }
