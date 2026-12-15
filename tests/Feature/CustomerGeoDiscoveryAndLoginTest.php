@@ -420,4 +420,91 @@ class CustomerGeoDiscoveryAndLoginTest extends TestCase
         $vendorIds = collect($response->json('data.nearby_vendors'))->pluck('vendor_id')->all();
         $this->assertContains($noidaVendorProfile->id, $vendorIds);
     }
+
+    public function test_customer_can_get_all_active_categories(): void
+    {
+        $inactiveCategory = \App\Models\Category::create([
+            'name' => 'Inactive Category',
+            'code' => 'INACT_CAT',
+            'slug' => 'inactive-category',
+            'display_order' => 999,
+            'is_active' => false,
+        ]);
+
+        $response = $this->getJson('/api/customer/categories');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('res', 'success')
+            ->assertJsonStructure([
+                'data' => [
+                    'total_categories',
+                    'categories' => [
+                        '*' => [
+                            'id',
+                            'name',
+                            'code',
+                            'slug',
+                            'icon',
+                            'display_order',
+                            'sub_categories_count',
+                        ],
+                    ],
+                ],
+            ]);
+
+        $categoryIds = collect($response->json('data.categories'))->pluck('id')->all();
+        $this->assertNotContains($inactiveCategory->id, $categoryIds);
+        $this->assertGreaterThan(0, count($categoryIds));
+    }
+
+    public function test_customer_can_get_category_sub_categories_with_items(): void
+    {
+        $category = $this->cementProduct->subCategory->category;
+
+        $response = $this->getJson("/api/customer/categories/{$category->id}/sub-categories?lat=26.8467&long=80.9462");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('res', 'success')
+            ->assertJsonPath('data.category.id', $category->id)
+            ->assertJsonStructure([
+                'data' => [
+                    'category' => ['id', 'name', 'code', 'slug', 'icon'],
+                    'total_sub_categories',
+                    'sub_categories' => [
+                        '*' => [
+                            'id',
+                            'name',
+                            'code',
+                            'slug',
+                            'display_order',
+                            'total_items',
+                            'items' => [
+                                '*' => [
+                                    'id',
+                                    'name',
+                                    'slug',
+                                    'sku',
+                                    'brand_name',
+                                    'cover_image_url',
+                                    'base_uom',
+                                    'base_uom_symbol',
+                                    'available_vendors_count',
+                                    'starting_price',
+                                ],
+                            ],
+                        ],
+                    ],
+                    'customer_location' => ['lat', 'long'],
+                ],
+            ]);
+
+        $allItemIds = collect($response->json('data.sub_categories'))
+            ->flatMap(fn ($sc) => collect($sc['items'])->pluck('id'))
+            ->all();
+        $this->assertContains($this->cementProduct->id, $allItemIds);
+
+        $notFoundResponse = $this->getJson('/api/customer/categories/999999/sub-categories');
+        $notFoundResponse->assertStatus(404)
+            ->assertJsonPath('res', 'error');
+    }
 }

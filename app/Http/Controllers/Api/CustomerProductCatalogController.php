@@ -173,6 +173,47 @@ class CustomerProductCatalogController extends Controller
     }
 
     /**
+     * Get all active categories.
+     *
+     * GET /api/customer/categories
+     */
+    public function categories(): JsonResponse
+    {
+        $categories = $this->catalogService->getCategories();
+
+        return $this->successResponse('Categories fetched successfully.', [
+            'total_categories' => count($categories),
+            'categories' => $categories,
+        ]);
+    }
+
+    /**
+     * Get a category's active sub-categories along with their items list.
+     *
+     * GET /api/customer/categories/{categoryId}/sub-categories?lat=26.8467&long=80.9462&search=cement
+     */
+    public function categorySubCategories(Request $request, int $categoryId): JsonResponse
+    {
+        $coords = $this->resolveCoordinates($request);
+        $search = $request->string('search')->toString() ?: null;
+
+        $data = $this->catalogService->getCategorySubCategoriesWithItems(
+            $categoryId,
+            $coords['lat'] ?? null,
+            $coords['long'] ?? null,
+            $search
+        );
+
+        if (! $data) {
+            return $this->errorResponse('Category not found or currently inactive.', 404);
+        }
+
+        $data['customer_location'] = $coords;
+
+        return $this->successResponse('Category sub-categories and items fetched successfully.', $data);
+    }
+
+    /**
      * Resolve customer coordinates from request query or authenticated user profile.
      *
      * @return array{lat: float, long: float}|null

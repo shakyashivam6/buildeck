@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\Product;
+use App\Models\SubCategory;
 use App\Models\VendorProfile;
 use App\Models\VendorProduct;
 use Illuminate\Support\Collection;
@@ -427,6 +429,124 @@ class CustomerCatalogService
             ],
             'total_products' => count($products),
             'products' => $products,
+        ];
+    }
+
+    /**
+     * Get all active master categories ordered for display.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getCategories(): array
+    {
+        return Category::where('is_active', true)
+            ->withCount(['subCategories' => fn ($q) => $q->where('is_active', true)])
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Category $category) => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'code' => $category->code,
+                'slug' => $category->slug,
+                'icon' => $category->icon,
+                'display_order' => $category->display_order,
+                'sub_categories_count' => (int) $category->sub_categories_count,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Get a category's active sub-categories along with their active items list.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getCategorySubCategoriesWithItems(
+        int $categoryId,
+        ?float $customerLat = null,
+        ?float $customerLong = null,
+        ?string $search = null
+    ): ?array {
+        $nearbyVendorIds = $this->getNearbyVendors($customerLat, $customerLong)
+            ->pluck('id')
+            ->all();
+
+        $category = Category::where('is_active', true)
+            ->with([
+                'subCategories' => function ($subQuery) use ($search, $nearbyVendorIds) {
+                    $subQuery->where('is_active', true)
+                        ->orderBy('display_order')
+                        ->orderBy('id')
+                        ->with([
+                            'products' => function ($productQuery) use ($search, $nearbyVendorIds) {
+                                $productQuery->where('is_active', true)
+                                    ->when($search, function ($q, $term) {
+                                        $q->where(function ($sub) use ($term) {
+                                            $sub->where('name', 'like', "%{$term}%")
+                                                ->orWhereHas('brand', fn ($bQuery) => $bQuery->where('name', 'like', "%{$term}%"));
+                                        });
+                                    })
+                                    ->with([
+                                        'brand',
+                                        'baseUom',
+                                        'vendorProducts' => function ($vpQuery) use ($nearbyVendorIds) {
+                                            $vpQuery->where('is_available', true)
+                                                ->whereIn('vendor_id', empty($nearbyVendorIds) ? [-1] : $nearbyVendorIds);
+                                        },
+                                    ])
+                                    ->orderBy('id');
+                            },
+                        ]);
+                },
+            ])
+            ->find($categoryId);
+
+        if (! $category) {
+            return null;
+        }
+
+        $subCategoriesData = $category->subCategories->map(function (SubCategory $subCategory) {
+            $items = $subCategory->products->map(function (Product $product) {
+                $vpGroup = $product->vendorProducts;
+                $availableVendorsCount = $vpGroup->pluck('vendor_id')->unique()->count();
+                $startingPrice = $vpGroup->isNotEmpty() ? round((float) $vpGroup->min('amount'), 2) : null;
+
+                return [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'slug' => $product->slug,
+                    'sku' => $product->sku,
+                    'brand_name' => $product->brand?->name ?? '',
+                    'cover_image_url' => $product->cover_image_url,
+                    'base_uom' => $product->baseUom?->name ?? '',
+                    'base_uom_symbol' => $product->baseUom?->symbol ?? '',
+                    'available_vendors_count' => $availableVendorsCount,
+                    'starting_price' => $startingPrice,
+                ];
+            })->values()->all();
+
+            return [
+                'id' => $subCategory->id,
+                'name' => $subCategory->name,
+                'code' => $subCategory->code,
+                'slug' => $subCategory->slug,
+                'display_order' => $subCategory->display_order,
+                'total_items' => count($items),
+                'items' => $items,
+            ];
+        })->values()->all();
+
+        return [
+            'category' => [
+                'id' => $category->id,
+                'name' => $category->name,
+                'code' => $category->code,
+                'slug' => $category->slug,
+                'icon' => $category->icon,
+            ],
+            'total_sub_categories' => count($subCategoriesData),
+            'sub_categories' => $subCategoriesData,
         ];
     }
 }
