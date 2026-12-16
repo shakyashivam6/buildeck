@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\ApiSupportController;
 use App\Http\Controllers\Api\CashfreePaymentController;
+use App\Http\Controllers\Api\CustomerAddressController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\CustomerCartController;
 use App\Http\Controllers\Api\CustomerOrderController;
@@ -95,5 +96,11 @@ Route::prefix('customer')->group(function () {
         Route::get('notifications', [NotificationController::class, 'index']);
         Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead']);
         Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+
+        // Customer Delivery Addresses
+        Route::get('addresses', [CustomerAddressController::class, 'index']);
+        Route::post('addresses', [CustomerAddressController::class, 'store']);
+        Route::post('addresses/{id}/select', [CustomerAddressController::class, 'select']);
+
     });
 });
