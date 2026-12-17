@@ -18,14 +18,10 @@ use App\Http\Controllers\Support\SupportController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-// Route::get('/', function () {
-//     return Inertia::render('Welcome', [
-//         'canLogin' => Route::has('login'),
-//         'canRegister' => Route::has('register'),
-//         'laravelVersion' => Application::VERSION,
-//         'phpVersion' => PHP_VERSION,
-//     ]);
-// });
+Route::get('/', fn () => Inertia::render('Website/Home')->rootView('website'))->name('website.home');
+Route::get('/contact-us', fn () => Inertia::render('Website/Contact')->rootView('website'))->name('website.contact');
+Route::get('/privacy-policy', fn () => Inertia::render('Website/Legal', ['type' => 'privacy'])->rootView('website'))->name('website.privacy');
+Route::get('/terms-conditions', fn () => Inertia::render('Website/Legal', ['type' => 'terms'])->rootView('website'))->name('website.terms');
 
 Route::get('/dashboard', [AdminController::class, 'dashboard'])->middleware(['auth', 'verified'])->name('dashboard');
 Route::get('/dashboard_01', [AdminController::class, 'dashboard'])->middleware(['auth', 'verified'])->name('dashboard_01');
