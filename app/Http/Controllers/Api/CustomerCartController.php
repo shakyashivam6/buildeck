@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Customer\AddToCartRequest;
 use App\Models\CartItem;
 use App\Models\CheckoutRule;
+use App\Models\CustomerAddress;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PaymentTransaction;
@@ -374,10 +375,18 @@ class CustomerCartController extends Controller
         }
 
         $validated = $validator->validated();
+        $selectedAddress = $this->resolveSelectedAddress($user);
 
-        $effectiveAddress = $request->filled('address') ? trim((string) $validated['address']) : $user->address;
-        $effectiveLat = $request->has('lat') && $validated['lat'] !== null ? (float) $validated['lat'] : ($user->lat !== null ? (float) $user->lat : null);
-        $effectiveLong = $request->has('long') && $validated['long'] !== null ? (float) $validated['long'] : ($user->long !== null ? (float) $user->long : null);
+        if ($selectedAddress) {
+            $effectiveAddress = $this->formatCustomerAddress($selectedAddress);
+            $effectiveLat = (float) $selectedAddress->lat;
+            $effectiveLong = (float) $selectedAddress->long;
+        } else {
+            $effectiveAddress = $request->filled('address') ? trim((string) $validated['address']) : $user->address;
+            $effectiveLat = $request->has('lat') && $validated['lat'] !== null ? (float) $validated['lat'] : ($user->lat !== null ? (float) $user->lat : null);
+            $effectiveLong = $request->has('long') && $validated['long'] !== null ? (float) $validated['long'] : ($user->long !== null ? (float) $user->long : null);
+        }
+
         $effectiveMobile = $request->filled('mobile') ? trim((string) $validated['mobile']) : $user->mobile;
         $effectiveAlternateMobile = $request->exists('alternate_mobile')
             ? ($validated['alternate_mobile'] !== null ? trim((string) $validated['alternate_mobile']) : null)
@@ -436,6 +445,7 @@ class CustomerCartController extends Controller
 
         [$order, $transaction] = DB::transaction(function () use (
             $user,
+            $selectedAddress,
             $cartItems,
             $paymentDetails,
             $vendorChargesById,
@@ -448,6 +458,7 @@ class CustomerCartController extends Controller
             $order = Order::create([
                 'order_number' => 'ORD-' . strtoupper(Str::random(10)),
                 'user_id' => $user->id,
+                'customer_address_id' => $selectedAddress?->id,
                 'items_subtotal' => $paymentDetails['items_subtotal'],
                 'delivery_charge_total' => $paymentDetails['delivery_charge_total'],
                 'platform_fee' => $paymentDetails['platform_fee'],
@@ -526,6 +537,10 @@ class CustomerCartController extends Controller
             'order' => [
                 'id' => $order->id,
                 'order_number' => $order->order_number,
+                'customer_address_id' => $order->customer_address_id,
+                'delivery_address' => $order->delivery_address,
+                'delivery_lat' => $order->delivery_lat,
+                'delivery_long' => $order->delivery_long,
                 'payment_status' => $order->payment_status,
                 'order_status' => $order->order_status,
                 'grand_total' => $order->grand_total,
@@ -601,6 +616,36 @@ class CustomerCartController extends Controller
     }
 
     /**
+     * Resolve the customer's currently selected saved delivery address.
+     */
+    protected function resolveSelectedAddress(User $user): ?CustomerAddress
+    {
+        return CustomerAddress::query()
+            ->where('customer_id', $user->id)
+            ->where('is_selected', true)
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * Format a saved customer address into a single delivery address string.
+     */
+    protected function formatCustomerAddress(CustomerAddress $selectedAddress): string
+    {
+        $parts = array_filter([
+            trim((string) $selectedAddress->address),
+            $selectedAddress->landmark ? trim((string) $selectedAddress->landmark) : null,
+            $selectedAddress->city ? trim((string) $selectedAddress->city) : null,
+            $selectedAddress->state ? trim((string) $selectedAddress->state) : null,
+        ]);
+
+        $formatted = implode(', ', $parts);
+        $pincode = trim((string) $selectedAddress->pincode);
+
+        return $pincode !== '' ? "{$formatted} - {$pincode}" : $formatted;
+    }
+
+    /**
      * Build standardized delivery location and contact details for a customer.
      *
      * @return array<string, mixed>
@@ -613,9 +658,11 @@ class CustomerCartController extends Controller
         ?string $mobile = null,
         ?string $alternateMobile = null
     ): array {
-        $resolvedAddress = $address ?? $user->address;
-        $resolvedLat = $lat ?? ($user->lat !== null ? (float) $user->lat : null);
-        $resolvedLong = $long ?? ($user->long !== null ? (float) $user->long : null);
+        $selectedAddress = $this->resolveSelectedAddress($user);
+
+        $resolvedAddress = $address ?? ($selectedAddress ? $this->formatCustomerAddress($selectedAddress) : $user->address);
+        $resolvedLat = $lat ?? ($selectedAddress ? (float) $selectedAddress->lat : ($user->lat !== null ? (float) $user->lat : null));
+        $resolvedLong = $long ?? ($selectedAddress ? (float) $selectedAddress->long : ($user->long !== null ? (float) $user->long : null));
         $resolvedMobile = $mobile ?? $user->mobile;
         $resolvedAlternateMobile = $alternateMobile ?? $user->alternate_mobile;
 
@@ -634,6 +681,8 @@ class CustomerCartController extends Controller
         }
 
         return [
+            'selected_address_id' => $selectedAddress?->id,
+            'selected_address' => $selectedAddress,
             'address' => $resolvedAddress,
             'lat' => $resolvedLat,
             'long' => $resolvedLong,

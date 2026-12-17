@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable([
     'order_number',
     'user_id',
+    'customer_address_id',
     'items_subtotal',
     'delivery_charge_total',
     'platform_fee',
@@ -54,6 +55,14 @@ class Order extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Selected customer delivery address used for this order.
+     */
+    public function customerAddress(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAddress::class);
     }
 
     /**

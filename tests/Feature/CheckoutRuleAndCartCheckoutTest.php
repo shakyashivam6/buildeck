@@ -6,6 +6,7 @@ use App\Models\Brand;
 use App\Models\CartItem;
 use App\Models\Category;
 use App\Models\CheckoutRule;
+use App\Models\CustomerAddress;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\SubCategory;
@@ -242,5 +243,76 @@ class CheckoutRuleAndCartCheckoutTest extends TestCase
             ->assertJsonPath('data.delivery_details.alternate_mobile', '9666666666');
 
         $this->assertSame('9666666666', $this->customer->fresh()->alternate_mobile);
+    }
+
+    public function test_checkout_uses_selected_customer_address_for_summary_and_order_delivery(): void
+    {
+        config()->set('services.cashfree.app_id', 'cf_test_app_id');
+        config()->set('services.cashfree.secret_key', 'cf_test_secret_key');
+        config()->set('services.cashfree.base_url', 'https://sandbox.cashfree.com/pg');
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://sandbox.cashfree.com/pg/orders' => \Illuminate\Support\Facades\Http::response([
+                'cf_order_id' => '123456',
+                'payment_session_id' => 'session_test_selected_addr',
+            ], 200),
+        ]);
+
+        $this->addCartItemForCustomer(500.00);
+        Sanctum::actingAs($this->customer);
+
+        $firstAddress = CustomerAddress::create([
+            'customer_id' => $this->customer->id,
+            'address' => 'A-10, Sector 12',
+            'landmark' => 'Near City Mall',
+            'pincode' => '226010',
+            'state' => 'Uttar Pradesh',
+            'city' => 'Lucknow',
+            'lat' => 26.8500000,
+            'long' => 80.9500000,
+            'is_selected' => false,
+        ]);
+
+        $selectedAddress = CustomerAddress::create([
+            'customer_id' => $this->customer->id,
+            'address' => 'B-42, Gomti Nagar',
+            'landmark' => 'Opp. Metro Station',
+            'pincode' => '226010',
+            'state' => 'Uttar Pradesh',
+            'city' => 'Lucknow',
+            'lat' => 26.8612345,
+            'long' => 80.9912345,
+            'is_selected' => true,
+        ]);
+
+        $expectedFormatted = 'B-42, Gomti Nagar, Opp. Metro Station, Lucknow, Uttar Pradesh - 226010';
+
+        // Checkout summary reflects the selected address
+        $this->getJson('/api/customer/checkout/summary')
+            ->assertOk()
+            ->assertJsonPath('data.delivery_details.selected_address_id', $selectedAddress->id)
+            ->assertJsonPath('data.delivery_details.address', $expectedFormatted)
+            ->assertJsonPath('data.delivery_details.is_delivery_ready', true);
+
+        // Even if another address is sent in request, checkout keeps the selected address
+        $response = $this->postJson('/api/customer/checkout', [
+            'address' => 'Some Other Unselected Address',
+            'lat' => 28.0000,
+            'long' => 77.0000,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('res', 'success')
+            ->assertJsonPath('data.delivery_details.selected_address_id', $selectedAddress->id)
+            ->assertJsonPath('data.delivery_details.address', $expectedFormatted)
+            ->assertJsonPath('data.order.customer_address_id', $selectedAddress->id)
+            ->assertJsonPath('data.order.delivery_address', $expectedFormatted);
+
+        $this->assertDatabaseHas('orders', [
+            'user_id' => $this->customer->id,
+            'customer_address_id' => $selectedAddress->id,
+            'delivery_address' => $expectedFormatted,
+        ]);
+        $this->assertNotSame($firstAddress->id, $response->json('data.order.customer_address_id'));
     }
 }
