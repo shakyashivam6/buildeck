@@ -15,12 +15,23 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
  * @property string $code
  * @property string $slug
  * @property string|null $icon
+ * @property string|null $image
+ * @property-read string|null $image_url
  * @property int $display_order
  * @property bool $is_active
  */
 class Category extends Model
 {
     use HasFactory;
+
+    /**
+     * The accessors to append to the model's array form.
+     *
+     * @var list<string>
+     */
+    protected $appends = [
+        'image_url',
+    ];
 
     /**
      * The attributes that are mass assignable.
@@ -32,6 +43,7 @@ class Category extends Model
         'code',
         'slug',
         'icon',
+        'image',
         'display_order',
         'is_active',
     ];
@@ -47,6 +59,22 @@ class Category extends Model
             'display_order' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Get the full public URL for the category image.
+     */
+    public function getImageUrlAttribute(): ?string
+    {
+        if (! $this->image) {
+            return null;
+        }
+
+        if (str_starts_with($this->image, 'http://') || str_starts_with($this->image, 'https://')) {
+            return $this->image;
+        }
+
+        return asset('storage/' . $this->image);
     }
 
     /**

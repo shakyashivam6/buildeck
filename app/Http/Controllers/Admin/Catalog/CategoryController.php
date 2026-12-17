@@ -9,6 +9,7 @@ use App\Models\SubCategory;
 use App\Models\UnitOfMeasure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -43,12 +44,19 @@ class CategoryController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'code' => ['required', 'string', 'max:50', 'unique:categories,code'],
             'display_order' => ['nullable', 'integer'],
+            'image' => ['nullable', 'image', 'max:5120'],
         ]);
+
+        $imagePath = null;
+        if ($request->hasFile('image')) {
+            $imagePath = $request->file('image')->store('categories', 'public');
+        }
 
         Category::create([
             'name' => $validated['name'],
             'code' => strtoupper($validated['code']),
             'slug' => Str::slug($validated['name']),
+            'image' => $imagePath,
             'display_order' => $validated['display_order'] ?? 0,
             'is_active' => true,
         ]);
@@ -66,12 +74,31 @@ class CategoryController extends Controller
             'code' => ['required', 'string', 'max:50', Rule::unique('categories')->ignore($category->id)],
             'display_order' => ['nullable', 'integer'],
             'is_active' => ['nullable', 'boolean'],
+            'image' => ['nullable', 'image', 'max:5120'],
+            'remove_image' => ['nullable', 'boolean'],
         ]);
+
+        $imagePath = $category->image;
+
+        if ($request->boolean('remove_image')) {
+            if ($imagePath) {
+                Storage::disk('public')->delete($imagePath);
+            }
+            $imagePath = null;
+        }
+
+        if ($request->hasFile('image')) {
+            if ($imagePath) {
+                Storage::disk('public')->delete($imagePath);
+            }
+            $imagePath = $request->file('image')->store('categories', 'public');
+        }
 
         $category->update([
             'name' => $validated['name'],
             'code' => strtoupper($validated['code']),
             'slug' => Str::slug($validated['name']),
+            'image' => $imagePath,
             'display_order' => $validated['display_order'] ?? $category->display_order,
             'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $category->is_active,
         ]);
@@ -102,6 +129,10 @@ class CategoryController extends Controller
 
         if ($hasProducts) {
             return back()->with('error', "Cannot delete category '{$category->name}' because it contains sub-categories with active products.");
+        }
+
+        if ($category->image) {
+            Storage::disk('public')->delete($category->image);
         }
 
         $category->delete();

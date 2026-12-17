@@ -2,7 +2,7 @@ import AdminLayout from "@/Layouts/AdminLayout";
 import SearchableSelect from "@/Components/SearchableSelect";
 import FormTrainingModal, { FormTrainingButton } from "@/Components/FormTrainingModal";
 import { Head, useForm, router } from "@inertiajs/react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 
 export default function CategoriesIndex({ categories = [], uoms = [] }) {
     // Keep selectedCategory synced with updated category list
@@ -27,51 +27,99 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
     // Category modal & edit state
     const [editingCategory, setEditingCategory] = useState(null);
     const [showCategoryModal, setShowCategoryModal] = useState(false);
+    const [categoryImagePreview, setCategoryImagePreview] = useState(null);
+    const categoryImageInputRef = useRef(null);
 
     const categoryForm = useForm({
         name: '',
         code: '',
         display_order: 1,
         is_active: true,
+        image: null,
+        remove_image: false,
     });
+
+    const resetCategoryImageInput = () => {
+        if (categoryImageInputRef.current) {
+            categoryImageInputRef.current.value = '';
+        }
+    };
 
     const openCreateCategoryModal = () => {
         setEditingCategory(null);
         categoryForm.reset();
+        categoryForm.clearErrors();
         categoryForm.setData({
             name: '',
             code: '',
             display_order: (categories.length + 1),
             is_active: true,
+            image: null,
+            remove_image: false,
         });
+        setCategoryImagePreview(null);
+        resetCategoryImageInput();
         setShowCategoryModal(true);
     };
 
     const openEditCategoryModal = (cat) => {
         setEditingCategory(cat);
+        categoryForm.clearErrors();
         categoryForm.setData({
             name: cat.name,
             code: cat.code,
             display_order: cat.display_order || 1,
             is_active: !!cat.is_active,
+            image: null,
+            remove_image: false,
         });
+        setCategoryImagePreview(cat.image_url || null);
+        resetCategoryImageInput();
         setShowCategoryModal(true);
+    };
+
+    const handleCategoryImageChange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            categoryForm.setData((prev) => ({
+                ...prev,
+                image: file,
+                remove_image: false,
+            }));
+            setCategoryImagePreview(URL.createObjectURL(file));
+        }
+    };
+
+    const handleRemoveCategoryImage = () => {
+        categoryForm.setData((prev) => ({
+            ...prev,
+            image: null,
+            remove_image: true,
+        }));
+        setCategoryImagePreview(null);
+        resetCategoryImageInput();
     };
 
     const submitCategory = (e) => {
         e.preventDefault();
         if (editingCategory) {
             categoryForm.post(route('admin.catalog.categories.update', editingCategory.id), {
+                forceFormData: true,
                 onSuccess: () => {
                     categoryForm.reset();
+                    setCategoryImagePreview(null);
+                    resetCategoryImageInput();
                     setShowCategoryModal(false);
                     setEditingCategory(null);
                 },
             });
         } else {
             categoryForm.post(route('admin.catalog.categories.store'), {
+                forceFormData: true,
                 onSuccess: () => {
                     categoryForm.reset();
+                    setCategoryImagePreview(null);
+                    resetCategoryImageInput();
                     setShowCategoryModal(false);
                 },
             });
@@ -211,6 +259,21 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
                                                 style={{ width: '8px', height: '8px' }}
                                                 title={cat.is_active ? 'Active Category' : 'Inactive Category'}
                                             ></span>
+                                            {cat.image_url ? (
+                                                <img
+                                                    src={cat.image_url}
+                                                    alt={cat.name}
+                                                    className="rounded border object-fit-cover flex-shrink-0"
+                                                    style={{ width: '36px', height: '36px' }}
+                                                />
+                                            ) : (
+                                                <div
+                                                    className="rounded border bg-body-tertiary d-flex align-items-center justify-content-center text-muted flex-shrink-0"
+                                                    style={{ width: '36px', height: '36px' }}
+                                                >
+                                                    <i className="ri-image-line fs-16"></i>
+                                                </div>
+                                            )}
                                             <div>
                                                 <div className="fs-14">{cat.name}</div>
                                                 <span className="text-muted fs-11 font-monospace">{cat.code}</span>
@@ -246,28 +309,38 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
                         {/* Header with Category Controls */}
                         <div className="card-header bg-transparent py-3 border-bottom">
                             <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                <div>
-                                    <div className="d-flex align-items-center gap-2">
-                                        <h5 className="card-title mb-0 fw-semibold text-body">
-                                            <i className="ri-node-tree me-1 text-primary"></i>
-                                            {selectedCategory?.name}
-                                        </h5>
-                                        <button
-                                            type="button"
-                                            onClick={() => selectedCategory && handleToggleCategoryStatus(selectedCategory)}
-                                            className={`badge border-0 cursor-pointer ${
-                                                selectedCategory?.is_active
-                                                    ? 'bg-success-subtle text-success'
-                                                    : 'bg-danger-subtle text-danger'
-                                            }`}
-                                            title="Click to toggle Category Active/Inactive"
-                                        >
-                                            {selectedCategory?.is_active ? '● Active' : '○ Inactive'}
-                                        </button>
+                                <div className="d-flex align-items-center gap-3">
+                                    {selectedCategory?.image_url && (
+                                        <img
+                                            src={selectedCategory.image_url}
+                                            alt={selectedCategory.name}
+                                            className="rounded border object-fit-cover flex-shrink-0"
+                                            style={{ width: '44px', height: '44px' }}
+                                        />
+                                    )}
+                                    <div>
+                                        <div className="d-flex align-items-center gap-2">
+                                            <h5 className="card-title mb-0 fw-semibold text-body">
+                                                <i className="ri-node-tree me-1 text-primary"></i>
+                                                {selectedCategory?.name}
+                                            </h5>
+                                            <button
+                                                type="button"
+                                                onClick={() => selectedCategory && handleToggleCategoryStatus(selectedCategory)}
+                                                className={`badge border-0 cursor-pointer ${
+                                                    selectedCategory?.is_active
+                                                        ? 'bg-success-subtle text-success'
+                                                        : 'bg-danger-subtle text-danger'
+                                                }`}
+                                                title="Click to toggle Category Active/Inactive"
+                                            >
+                                                {selectedCategory?.is_active ? '● Active' : '○ Inactive'}
+                                            </button>
+                                        </div>
+                                        <small className="text-muted">
+                                            Code: <code className="text-body bg-body-secondary px-1">{selectedCategory?.code}</code> | Sub-Categories: {selectedCategory?.sub_categories?.length || 0}
+                                        </small>
                                     </div>
-                                    <small className="text-muted">
-                                        Code: <code className="text-body bg-body-secondary px-1">{selectedCategory?.code}</code> | Sub-Categories: {selectedCategory?.sub_categories?.length || 0}
-                                    </small>
                                 </div>
 
                                 <div className="d-flex align-items-center gap-2">
@@ -427,6 +500,48 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
                                             placeholder="e.g. CAT_STRUCTURAL"
                                             required
                                         />
+                                    </div>
+                                    <div className="mb-3">
+                                        <label className="form-label fw-semibold d-flex justify-content-between align-items-center">
+                                            <span>Category Image</span>
+                                            {categoryImagePreview && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-link text-danger p-0 text-decoration-none"
+                                                    onClick={handleRemoveCategoryImage}
+                                                >
+                                                    <i className="ri-delete-bin-line me-1"></i>Remove
+                                                </button>
+                                            )}
+                                        </label>
+
+                                        {categoryImagePreview ? (
+                                            <div className="text-center border rounded bg-body-tertiary p-2 mb-2">
+                                                <img
+                                                    src={categoryImagePreview}
+                                                    alt="Category preview"
+                                                    className="rounded img-fluid"
+                                                    style={{ maxHeight: '140px', objectFit: 'contain' }}
+                                                />
+                                            </div>
+                                        ) : (
+                                            <div className="border border-dashed rounded p-3 text-center bg-body-tertiary mb-2 text-muted">
+                                                <i className="ri-image-add-line fs-24 text-primary d-block mb-1"></i>
+                                                <span className="fs-12">Upload category image (optional)</span>
+                                            </div>
+                                        )}
+
+                                        <input
+                                            ref={categoryImageInputRef}
+                                            type="file"
+                                            accept="image/*"
+                                            className={`form-control ${categoryForm.errors.image ? 'is-invalid' : ''}`}
+                                            onChange={handleCategoryImageChange}
+                                        />
+                                        <small className="text-muted fs-11">Max 5MB (JPG, PNG, WebP, GIF, SVG).</small>
+                                        {categoryForm.errors.image && (
+                                            <div className="invalid-feedback">{categoryForm.errors.image}</div>
+                                        )}
                                     </div>
                                     <div className="mb-3">
                                         <label className="form-label fw-semibold">Display Order</label>
