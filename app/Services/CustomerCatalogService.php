@@ -450,6 +450,8 @@ class CustomerCatalogService
                 'code' => $category->code,
                 'slug' => $category->slug,
                 'icon' => $category->icon,
+                'image' => $category->image,
+                'image_url' => $category->image_url,
                 'display_order' => $category->display_order,
                 'sub_categories_count' => (int) $category->sub_categories_count,
             ])
@@ -544,6 +546,8 @@ class CustomerCatalogService
                 'code' => $category->code,
                 'slug' => $category->slug,
                 'icon' => $category->icon,
+                'image' => $category->image,
+                'image_url' => $category->image_url,
             ],
             'total_sub_categories' => count($subCategoriesData),
             'sub_categories' => $subCategoriesData,

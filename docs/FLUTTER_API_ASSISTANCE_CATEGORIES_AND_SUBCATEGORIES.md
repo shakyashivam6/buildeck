@@ -29,6 +29,8 @@ None.
         "code": "CEM",
         "slug": "cement-civil-works",
         "icon": "cement.png",
+        "image": "categories/example1.jpg",
+        "image_url": "https://buildeck.in/storage/categories/example1.jpg",
         "display_order": 1,
         "sub_categories_count": 3
       },
@@ -38,6 +40,8 @@ None.
         "code": "STL",
         "slug": "steel-tmt-bars",
         "icon": "steel.png",
+        "image": null,
+        "image_url": null,
         "display_order": 2,
         "sub_categories_count": 2
       }
@@ -48,6 +52,8 @@ None.
 
 ### Field Notes
 - `icon`: Nullable string (`string|null`).
+- `image`: Nullable relative storage path (`string|null`), e.g. `"categories/abc123.jpg"`.
+- `image_url`: Nullable full public URL (`string|null`), e.g. `"https://buildeck.in/storage/categories/abc123.jpg"`. Use `image_url` in Flutter `Image.network` / `CachedNetworkImage`.
 - `sub_categories_count`: Count of active sub-categories under this category.
 
 ---
@@ -84,7 +90,9 @@ Returns an active category's details, all of its active sub-categories (ordered 
       "name": "Cement & Civil Works",
       "code": "CEM",
       "slug": "cement-civil-works",
-      "icon": "cement.png"
+      "icon": "cement.png",
+      "image": "categories/example1.jpg",
+      "image_url": "https://buildeck.in/storage/categories/example1.jpg"
     },
     "total_sub_categories": 1,
     "sub_categories": [

@@ -147,4 +147,39 @@ class AdminCategoryImageTest extends TestCase
         $this->assertDatabaseMissing('categories', ['id' => $category->id]);
         Storage::disk('public')->assertMissing($path);
     }
+
+    public function test_customer_categories_api_includes_category_image_and_image_url(): void
+    {
+        Storage::fake('public');
+
+        $file = UploadedFile::fake()->image('steel.png');
+        $path = $file->store('categories', 'public');
+
+        $category = Category::create([
+            'name' => 'Steel & Rebar',
+            'code' => 'CAT_STEEL',
+            'slug' => 'steel-rebar',
+            'image' => $path,
+            'display_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $expectedUrl = asset('storage/' . $path);
+
+        $listResponse = $this->getJson('/api/customer/categories');
+        $listResponse->assertStatus(200)
+            ->assertJsonPath('res', 'success')
+            ->assertJsonFragment([
+                'id' => $category->id,
+                'image' => $path,
+                'image_url' => $expectedUrl,
+            ]);
+
+        $detailResponse = $this->getJson("/api/customer/categories/{$category->id}/sub-categories");
+        $detailResponse->assertStatus(200)
+            ->assertJsonPath('res', 'success')
+            ->assertJsonPath('data.category.id', $category->id)
+            ->assertJsonPath('data.category.image', $path)
+            ->assertJsonPath('data.category.image_url', $expectedUrl);
+    }
 }
