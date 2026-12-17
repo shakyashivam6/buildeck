@@ -5,7 +5,9 @@ use App\Http\Controllers\Admin\Catalog\CategoryController;
 use App\Http\Controllers\Admin\Catalog\ProductController;
 use App\Http\Controllers\Admin\Catalog\UnitOfMeasureController;
 use App\Http\Controllers\Admin\Catalog\VendorStockController;
+use App\Http\Controllers\Admin\Master\BannerController;
 use App\Http\Controllers\Admin\Master\CheckoutRuleController;
+use App\Http\Controllers\Admin\Master\SupportSettingController;
 use App\Http\Controllers\Admin\Onboard\CustomerController;
 use App\Http\Controllers\Admin\Onboard\VendorController;
 use App\Http\Controllers\Admin\Orders\OrderHistoryController;
@@ -94,6 +96,15 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::prefix('master')->name('master.')->group(function () {
         Route::get('checkout-rules', [CheckoutRuleController::class, 'index'])->name('checkout-rules');
         Route::post('checkout-rules', [CheckoutRuleController::class, 'update'])->name('checkout-rules.update');
+
+        Route::get('banners', [BannerController::class, 'index'])->name('banners');
+        Route::post('banners', [BannerController::class, 'store'])->name('banners.store');
+        Route::post('banners/{banner}', [BannerController::class, 'update'])->name('banners.update');
+        Route::post('banners/{banner}/toggle-status', [BannerController::class, 'toggleStatus'])->name('banners.toggle-status');
+        Route::delete('banners/{banner}', [BannerController::class, 'destroy'])->name('banners.destroy');
+
+        Route::get('support-settings', [SupportSettingController::class, 'index'])->name('support-settings');
+        Route::post('support-settings', [SupportSettingController::class, 'update'])->name('support-settings.update');
     });
 
     // ─── Orders ─────────────────────────────────────────────────────────

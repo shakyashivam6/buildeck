@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\SupportSetting;
 use App\Services\CustomerCatalogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -67,12 +68,14 @@ class CustomerProductCatalogController extends Controller
 
         $categoryId = $request->integer('category_id') ?: null;
         $search = $request->string('search')->toString() ?: null;
+        $featuredOnly = $request->boolean('featured') || $request->boolean('is_featured');
 
         $items = $this->catalogService->getNearbyItems(
             $coords['lat'] ?? null,
             $coords['long'] ?? null,
             $categoryId,
-            $search
+            $search,
+            $featuredOnly
         );
 
         return $this->successResponse('Nearby items fetched successfully.', [
@@ -211,6 +214,55 @@ class CustomerProductCatalogController extends Controller
         $data['customer_location'] = $coords;
 
         return $this->successResponse('Category sub-categories and items fetched successfully.', $data);
+    }
+
+    /**
+     * Get active promotional banners for customer homescreen.
+     *
+     * GET /api/customer/banners?placement=hero
+     */
+    public function banners(Request $request): JsonResponse
+    {
+        $placement = $request->string('placement')->toString() ?: null;
+        $banners = $this->catalogService->getBanners($placement);
+
+        return $this->successResponse('Banners fetched successfully.', $banners);
+    }
+
+    /**
+     * Get customer application configuration (including support contact details).
+     *
+     * GET /api/customer/config
+     */
+    public function config(): JsonResponse
+    {
+        return $this->successResponse('Configuration fetched successfully.', [
+            'support' => SupportSetting::current()->toApiArray(),
+        ]);
+    }
+
+    /**
+     * Get aggregated customer homescreen payload (banners, categories, featured products, support config).
+     *
+     * GET /api/customer/home?lat=26.8467&long=80.9462
+     */
+    public function home(Request $request): JsonResponse
+    {
+        $coords = $this->resolveCoordinates($request);
+
+        return $this->successResponse('Home data fetched successfully.', [
+            'customer_location' => $coords,
+            'banners' => $this->catalogService->getBanners(),
+            'categories' => $this->catalogService->getCategories(),
+            'featured_products' => $this->catalogService->getNearbyItems(
+                $coords['lat'] ?? null,
+                $coords['long'] ?? null,
+                null,
+                null,
+                true
+            ),
+            'support' => SupportSetting::current()->toApiArray(),
+        ]);
     }
 
     /**

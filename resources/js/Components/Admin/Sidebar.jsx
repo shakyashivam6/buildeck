@@ -66,6 +66,14 @@ export default function Sidebar() {
                     title: 'Checkout Rule',
                     route: 'admin.master.checkout-rules',
                 },
+                {
+                    title: 'Homescreen Banners',
+                    route: 'admin.master.banners',
+                },
+                {
+                    title: 'Support Contact',
+                    route: 'admin.master.support-settings',
+                },
             ],
         },
         {

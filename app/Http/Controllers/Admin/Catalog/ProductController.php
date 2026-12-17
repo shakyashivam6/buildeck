@@ -78,6 +78,8 @@ class ProductController extends Controller
             'brand_id' => ['nullable', 'exists:brands,id'],
             'description' => ['nullable', 'string'],
             'specifications' => ['nullable', 'array'],
+            'is_featured' => ['nullable', 'boolean'],
+            'badge_text' => ['nullable', 'string', 'max:60'],
 
             // Image Upload validations
             'cover_image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -117,7 +119,9 @@ class ProductController extends Controller
             ? $validated['sku']
             : $this->generateUniqueSku($validated['name']);
 
-        DB::transaction(function () use ($validated, $sku, $coverPath, $galleryPaths) {
+        $isFeatured = $request->boolean('is_featured');
+
+        DB::transaction(function () use ($validated, $sku, $coverPath, $galleryPaths, $isFeatured) {
             $product = Product::create([
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']),
@@ -131,6 +135,10 @@ class ProductController extends Controller
                 'gallery_images' => ! empty($galleryPaths) ? $galleryPaths : null,
                 'specifications' => $validated['specifications'] ?? [],
                 'is_active' => true,
+                'is_featured' => $isFeatured,
+                'badge_text' => isset($validated['badge_text']) && trim((string) $validated['badge_text']) !== ''
+                    ? trim((string) $validated['badge_text'])
+                    : null,
             ]);
 
             foreach ($validated['pricing_matrix'] as $priceRow) {
@@ -166,6 +174,8 @@ class ProductController extends Controller
             'brand_id' => ['nullable', 'exists:brands,id'],
             'description' => ['nullable', 'string'],
             'specifications' => ['nullable', 'array'],
+            'is_featured' => ['nullable', 'boolean'],
+            'badge_text' => ['nullable', 'string', 'max:60'],
 
             // Image validations
             'cover_image' => ['nullable'],
@@ -224,7 +234,9 @@ class ProductController extends Controller
             }
         }
 
-        DB::transaction(function () use ($product, $validated, $coverPath, $existingGallery) {
+        $isFeatured = $request->boolean('is_featured');
+
+        DB::transaction(function () use ($product, $validated, $coverPath, $existingGallery, $isFeatured) {
             $product->update([
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']),
@@ -237,6 +249,10 @@ class ProductController extends Controller
                 'cover_image' => $coverPath,
                 'gallery_images' => ! empty($existingGallery) ? array_values($existingGallery) : null,
                 'specifications' => $validated['specifications'] ?? [],
+                'is_featured' => $isFeatured,
+                'badge_text' => isset($validated['badge_text']) && trim((string) $validated['badge_text']) !== ''
+                    ? trim((string) $validated['badge_text'])
+                    : null,
             ]);
 
             // Sync UOM prices

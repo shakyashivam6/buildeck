@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Banner;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\SubCategory;
@@ -116,7 +117,8 @@ class CustomerCatalogService
         ?float $customerLat,
         ?float $customerLong,
         ?int $categoryId = null,
-        ?string $search = null
+        ?string $search = null,
+        bool $featuredOnly = false
     ): array {
         $vendors = $this->getNearbyVendors($customerLat, $customerLong);
         $vendorIds = $vendors->pluck('id')->all();
@@ -129,6 +131,11 @@ class CustomerCatalogService
         $vendorProducts = VendorProduct::with(['product.brand', 'product.subCategory'])
             ->whereIn('vendor_id', $vendorIds)
             ->where('is_available', true)
+            ->when($featuredOnly, function ($query) {
+                $query->whereHas('product', function ($pQuery) {
+                    $pQuery->where('is_featured', true);
+                });
+            })
             ->when($search, function ($query, $term) {
                 $query->whereHas('product', function ($pQuery) use ($term) {
                     $pQuery->where('name', 'like', "%{$term}%")
@@ -167,6 +174,8 @@ class CustomerCatalogService
                 'base_uom_symbol' => $product->baseUom?->symbol ?? '',
                 'available_vendors_count' => $availableVendorsCount,
                 'starting_price' => round($startingPrice, 2),
+                'is_featured' => (bool) $product->is_featured,
+                'badge_text' => $product->badge_text,
             ];
         }
 
@@ -392,6 +401,8 @@ class CustomerCatalogService
                 'cover_image_url' => $product->cover_image_url,
                 'starting_price' => round((float) $vp->amount, 2),
                 'mrp' => $vp->mrp ? round((float) $vp->mrp, 2) : null,
+                'is_featured' => (bool) $product->is_featured,
+                'badge_text' => $product->badge_text,
                 'is_in_stock' => true,
                 'allows_loose_sale' => (bool) $variants->contains('allow_loose_sale', true),
                 'variants' => $variants->map(function ($up) {
@@ -525,6 +536,8 @@ class CustomerCatalogService
                     'base_uom_symbol' => $product->baseUom?->symbol ?? '',
                     'available_vendors_count' => $availableVendorsCount,
                     'starting_price' => $startingPrice,
+                    'is_featured' => (bool) $product->is_featured,
+                    'badge_text' => $product->badge_text,
                 ];
             })->values()->all();
 
@@ -552,5 +565,35 @@ class CustomerCatalogService
             'total_sub_categories' => count($subCategoriesData),
             'sub_categories' => $subCategoriesData,
         ];
+    }
+
+    /**
+     * Get active promotional banners ordered for display.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getBanners(?string $placement = null): array
+    {
+        return Banner::query()
+            ->where('is_active', true)
+            ->when($placement, fn ($query, $value) => $query->where('placement', $value))
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Banner $banner) => [
+                'id' => $banner->id,
+                'placement' => $banner->placement,
+                'title' => $banner->title,
+                'subtitle' => $banner->subtitle,
+                'cta_text' => $banner->cta_text,
+                'image_url' => $banner->image_url,
+                'highlights' => $banner->highlights,
+                'action_type' => $banner->action_type,
+                'action_target' => $banner->action_target,
+                'display_order' => $banner->display_order,
+                'is_active' => (bool) $banner->is_active,
+            ])
+            ->values()
+            ->all();
     }
 }

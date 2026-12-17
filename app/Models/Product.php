@@ -26,6 +26,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $cover_image
  * @property array<string>|null $gallery_images
  * @property bool $is_active
+ * @property bool $is_featured
+ * @property string|null $badge_text
  */
 class Product extends Model
 {
@@ -60,6 +62,8 @@ class Product extends Model
         'cover_image',
         'gallery_images',
         'is_active',
+        'is_featured',
+        'badge_text',
     ];
 
     /**
@@ -73,6 +77,7 @@ class Product extends Model
             'specifications' => 'array',
             'gallery_images' => 'array',
             'is_active' => 'boolean',
+            'is_featured' => 'boolean',
         ];
     }
 

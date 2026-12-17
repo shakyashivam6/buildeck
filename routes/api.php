@@ -65,6 +65,9 @@ Route::prefix('customer')->group(function () {
     Route::post('login', [CustomerAuthController::class, 'login']);
 
     // Geo-Location Catalog & Product Details with Nearby Vendors
+    Route::get('home', [CustomerProductCatalogController::class, 'home']);
+    Route::get('banners', [CustomerProductCatalogController::class, 'banners']);
+    Route::get('config', [CustomerProductCatalogController::class, 'config']);
     Route::get('categories', [CustomerProductCatalogController::class, 'categories']);
     Route::get('categories/{categoryId}/sub-categories', [CustomerProductCatalogController::class, 'categorySubCategories']);
     Route::get('catalog', [CustomerProductCatalogController::class, 'catalog']);

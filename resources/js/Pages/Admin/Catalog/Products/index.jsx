@@ -42,6 +42,8 @@ export default function ProductsIndex({
         sub_category_id: '',
         brand_id: '',
         description: '',
+        is_featured: false,
+        badge_text: '',
         cover_image: null,
         gallery_images: [],
         remove_cover: false,
@@ -209,6 +211,8 @@ export default function ProductsIndex({
             sub_category_id: item.sub_category_id,
             brand_id: item.brand_id || '',
             description: item.description || '',
+            is_featured: !!item.is_featured,
+            badge_text: item.badge_text || '',
             cover_image: null,
             gallery_images: [],
             remove_cover: false,
@@ -600,6 +604,33 @@ export default function ProductsIndex({
                                         onChange={(e) => setData('description', e.target.value)}
                                         placeholder="Key features, applications, durability details..."
                                     ></textarea>
+                                </div>
+
+                                <div className="col-md-4 d-flex align-items-end">
+                                    <div className="form-check form-switch p-2 border rounded w-100">
+                                        <input
+                                            type="checkbox"
+                                            className="form-check-input ms-0 me-2"
+                                            id="productFeaturedSwitch"
+                                            checked={data.is_featured}
+                                            onChange={(e) => setData('is_featured', e.target.checked)}
+                                        />
+                                        <label className="form-check-label fw-semibold" htmlFor="productFeaturedSwitch">
+                                            Featured on Homescreen
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div className="col-md-8">
+                                    <label className="form-label fw-semibold">Card Badge Text (Optional)</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        maxLength="60"
+                                        value={data.badge_text}
+                                        onChange={(e) => setData('badge_text', e.target.value)}
+                                        placeholder="e.g. Best Seller, Trending, New"
+                                    />
                                 </div>
                             </div>
 
