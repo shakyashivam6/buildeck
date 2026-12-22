@@ -49,6 +49,9 @@ class VendorProductUom extends Model
         'conversion_factor',
         'selling_price',
         'mrp',
+        'stock',
+        'bulk_discount_price',
+        'bulk_min_qty',
         'allow_loose_sale',
         'min_order_qty',
         'step_qty',
@@ -68,6 +71,9 @@ class VendorProductUom extends Model
             'conversion_factor' => 'decimal:4',
             'selling_price' => 'decimal:2',
             'mrp' => 'decimal:2',
+            'stock' => 'decimal:2',
+            'bulk_discount_price' => 'decimal:2',
+            'bulk_min_qty' => 'decimal:2',
             'allow_loose_sale' => 'boolean',
             'min_order_qty' => 'decimal:2',
             'step_qty' => 'decimal:2',
@@ -83,6 +89,14 @@ class VendorProductUom extends Model
     public function vendorProduct(): BelongsTo
     {
         return $this->belongsTo(VendorProduct::class, 'vendor_product_id');
+    }
+
+    /**
+     * Master product UOM variant relation.
+     */
+    public function productUomPrice(): BelongsTo
+    {
+        return $this->belongsTo(ProductUomPrice::class, 'product_uom_price_id');
     }
 
     /**

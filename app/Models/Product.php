@@ -58,11 +58,16 @@ class Product extends Model
         'sku',
         'description',
         'specifications',
+        'variant_attributes_schema',
         'packing_rule_desc',
         'cover_image',
         'gallery_images',
         'is_active',
         'is_featured',
+        'is_deal_of_week',
+        'deal_sort_order',
+        'tax_label',
+        'highlight_tags',
         'badge_text',
     ];
 
@@ -75,9 +80,13 @@ class Product extends Model
     {
         return [
             'specifications' => 'array',
+            'variant_attributes_schema' => 'array',
             'gallery_images' => 'array',
+            'highlight_tags' => 'array',
             'is_active' => 'boolean',
             'is_featured' => 'boolean',
+            'is_deal_of_week' => 'boolean',
+            'deal_sort_order' => 'integer',
         ];
     }
 

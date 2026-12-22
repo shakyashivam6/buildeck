@@ -78,7 +78,15 @@ class ProductController extends Controller
             'brand_id' => ['nullable', 'exists:brands,id'],
             'description' => ['nullable', 'string'],
             'specifications' => ['nullable', 'array'],
+            'variant_attributes_schema' => ['nullable', 'array'],
+            'variant_attributes_schema.*' => ['required', 'string', 'max:80'],
             'is_featured' => ['nullable', 'boolean'],
+            'is_deal_of_week' => ['nullable', 'boolean'],
+            'deal_sort_order' => ['nullable', 'integer', 'min:0'],
+            'tax_label' => ['nullable', 'string', 'max:40'],
+            'highlight_tags' => ['nullable', 'array'],
+            'highlight_tags.*.label' => ['required_with:highlight_tags', 'string', 'max:80'],
+            'highlight_tags.*.type' => ['nullable', 'string', 'in:neutral,verified,promo,social_proof'],
             'badge_text' => ['nullable', 'string', 'max:60'],
 
             // Image Upload validations
@@ -90,10 +98,16 @@ class ProductController extends Controller
             'pricing_matrix' => ['required', 'array', 'min:1'],
             'pricing_matrix.*.uom_id' => ['required', 'exists:units_of_measure,id'],
             'pricing_matrix.*.variant_label' => ['nullable', 'string', 'max:120'],
+            'pricing_matrix.*.variant_attributes' => ['nullable', 'array'],
+            'pricing_matrix.*.variant_image' => ['nullable'],
+            'pricing_matrix.*.variant_image_path' => ['nullable', 'string', 'max:255'],
+            'pricing_matrix.*.variant_sku' => ['nullable', 'string', 'max:100'],
+            'pricing_matrix.*.sort_order' => ['nullable', 'integer', 'min:0'],
             'pricing_matrix.*.conversion_factor' => ['required', 'numeric', 'min:0.0001'],
             'pricing_matrix.*.selling_price' => ['required', 'numeric', 'min:0'],
             'pricing_matrix.*.mrp' => ['nullable', 'numeric', 'min:0'],
             'pricing_matrix.*.bulk_discount_price' => ['nullable', 'numeric', 'min:0'],
+            'pricing_matrix.*.bulk_min_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.allow_loose_sale' => ['boolean'],
             'pricing_matrix.*.min_order_qty' => ['required', 'numeric', 'min:0.01'],
             'pricing_matrix.*.step_qty' => ['required', 'numeric', 'min:0.01'],
@@ -120,8 +134,30 @@ class ProductController extends Controller
             : $this->generateUniqueSku($validated['name']);
 
         $isFeatured = $request->boolean('is_featured');
+        $isDealOfWeek = $request->boolean('is_deal_of_week');
+        $variantSchema = ! empty($validated['variant_attributes_schema'])
+            ? array_values(array_filter(array_map('trim', $validated['variant_attributes_schema'])))
+            : null;
+        $highlightTags = ! empty($validated['highlight_tags'])
+            ? array_values(array_map(fn ($tag) => [
+                'label' => trim((string) $tag['label']),
+                'type' => $tag['type'] ?? 'neutral',
+            ], $validated['highlight_tags']))
+            : null;
 
-        DB::transaction(function () use ($validated, $sku, $coverPath, $galleryPaths, $isFeatured) {
+        // Pre-upload any per-variant images
+        $variantImagePaths = [];
+        foreach ($validated['pricing_matrix'] as $idx => $priceRow) {
+            if ($request->hasFile("pricing_matrix.{$idx}.variant_image")) {
+                $variantImagePaths[$idx] = $request->file("pricing_matrix.{$idx}.variant_image")->store('products/variants', 'public');
+            } elseif (! empty($priceRow['variant_image_path'])) {
+                $variantImagePaths[$idx] = $priceRow['variant_image_path'];
+            } elseif (is_string($priceRow['variant_image'] ?? null) && trim($priceRow['variant_image']) !== '') {
+                $variantImagePaths[$idx] = trim($priceRow['variant_image']);
+            }
+        }
+
+        DB::transaction(function () use ($validated, $sku, $coverPath, $galleryPaths, $isFeatured, $isDealOfWeek, $variantSchema, $highlightTags, $variantImagePaths) {
             $product = Product::create([
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']),
@@ -134,22 +170,39 @@ class ProductController extends Controller
                 'cover_image' => $coverPath,
                 'gallery_images' => ! empty($galleryPaths) ? $galleryPaths : null,
                 'specifications' => $validated['specifications'] ?? [],
+                'variant_attributes_schema' => $variantSchema,
                 'is_active' => true,
                 'is_featured' => $isFeatured,
+                'is_deal_of_week' => $isDealOfWeek,
+                'deal_sort_order' => (int) ($validated['deal_sort_order'] ?? 0),
+                'tax_label' => ! empty($validated['tax_label']) ? trim((string) $validated['tax_label']) : 'Incl GST',
+                'highlight_tags' => $highlightTags,
                 'badge_text' => isset($validated['badge_text']) && trim((string) $validated['badge_text']) !== ''
                     ? trim((string) $validated['badge_text'])
                     : null,
             ]);
 
-            foreach ($validated['pricing_matrix'] as $priceRow) {
+            foreach ($validated['pricing_matrix'] as $idx => $priceRow) {
+                $variantAttrs = ! empty($priceRow['variant_attributes']) && is_array($priceRow['variant_attributes'])
+                    ? $priceRow['variant_attributes']
+                    : null;
+                $variantLabel = ! empty($priceRow['variant_label'])
+                    ? trim((string) $priceRow['variant_label'])
+                    : ($variantAttrs ? implode(' • ', array_values($variantAttrs)) : null);
+
                 ProductUomPrice::create([
                     'product_id' => $product->id,
                     'uom_id' => $priceRow['uom_id'],
-                    'variant_label' => $priceRow['variant_label'] ?? null,
+                    'variant_label' => $variantLabel,
+                    'variant_attributes' => $variantAttrs,
+                    'variant_image' => $variantImagePaths[$idx] ?? null,
+                    'variant_sku' => $priceRow['variant_sku'] ?? null,
+                    'sort_order' => (int) ($priceRow['sort_order'] ?? $idx),
                     'conversion_factor' => $priceRow['conversion_factor'],
                     'selling_price' => $priceRow['selling_price'],
                     'mrp' => $priceRow['mrp'] ?? null,
                     'bulk_discount_price' => $priceRow['bulk_discount_price'] ?? null,
+                    'bulk_min_qty' => $priceRow['bulk_min_qty'] ?? null,
                     'allow_loose_sale' => $priceRow['allow_loose_sale'] ?? false,
                     'min_order_qty' => $priceRow['min_order_qty'] ?? 1.00,
                     'step_qty' => $priceRow['step_qty'] ?? 1.00,
@@ -174,7 +227,15 @@ class ProductController extends Controller
             'brand_id' => ['nullable', 'exists:brands,id'],
             'description' => ['nullable', 'string'],
             'specifications' => ['nullable', 'array'],
+            'variant_attributes_schema' => ['nullable', 'array'],
+            'variant_attributes_schema.*' => ['required', 'string', 'max:80'],
             'is_featured' => ['nullable', 'boolean'],
+            'is_deal_of_week' => ['nullable', 'boolean'],
+            'deal_sort_order' => ['nullable', 'integer', 'min:0'],
+            'tax_label' => ['nullable', 'string', 'max:40'],
+            'highlight_tags' => ['nullable', 'array'],
+            'highlight_tags.*.label' => ['required_with:highlight_tags', 'string', 'max:80'],
+            'highlight_tags.*.type' => ['nullable', 'string', 'in:neutral,verified,promo,social_proof'],
             'badge_text' => ['nullable', 'string', 'max:60'],
 
             // Image validations
@@ -186,10 +247,16 @@ class ProductController extends Controller
             'pricing_matrix' => ['required', 'array', 'min:1'],
             'pricing_matrix.*.uom_id' => ['required', 'exists:units_of_measure,id'],
             'pricing_matrix.*.variant_label' => ['nullable', 'string', 'max:120'],
+            'pricing_matrix.*.variant_attributes' => ['nullable', 'array'],
+            'pricing_matrix.*.variant_image' => ['nullable'],
+            'pricing_matrix.*.variant_image_path' => ['nullable', 'string', 'max:255'],
+            'pricing_matrix.*.variant_sku' => ['nullable', 'string', 'max:100'],
+            'pricing_matrix.*.sort_order' => ['nullable', 'integer', 'min:0'],
             'pricing_matrix.*.conversion_factor' => ['required', 'numeric', 'min:0.0001'],
             'pricing_matrix.*.selling_price' => ['required', 'numeric', 'min:0'],
             'pricing_matrix.*.mrp' => ['nullable', 'numeric', 'min:0'],
             'pricing_matrix.*.bulk_discount_price' => ['nullable', 'numeric', 'min:0'],
+            'pricing_matrix.*.bulk_min_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.allow_loose_sale' => ['boolean'],
             'pricing_matrix.*.min_order_qty' => ['required', 'numeric', 'min:0.01'],
             'pricing_matrix.*.step_qty' => ['required', 'numeric', 'min:0.01'],
@@ -235,8 +302,29 @@ class ProductController extends Controller
         }
 
         $isFeatured = $request->boolean('is_featured');
+        $isDealOfWeek = $request->boolean('is_deal_of_week');
+        $variantSchema = ! empty($validated['variant_attributes_schema'])
+            ? array_values(array_filter(array_map('trim', $validated['variant_attributes_schema'])))
+            : null;
+        $highlightTags = ! empty($validated['highlight_tags'])
+            ? array_values(array_map(fn ($tag) => [
+                'label' => trim((string) $tag['label']),
+                'type' => $tag['type'] ?? 'neutral',
+            ], $validated['highlight_tags']))
+            : null;
 
-        DB::transaction(function () use ($product, $validated, $coverPath, $existingGallery, $isFeatured) {
+        $variantImagePaths = [];
+        foreach ($validated['pricing_matrix'] as $idx => $priceRow) {
+            if ($request->hasFile("pricing_matrix.{$idx}.variant_image")) {
+                $variantImagePaths[$idx] = $request->file("pricing_matrix.{$idx}.variant_image")->store('products/variants', 'public');
+            } elseif (! empty($priceRow['variant_image_path'])) {
+                $variantImagePaths[$idx] = $priceRow['variant_image_path'];
+            } elseif (is_string($priceRow['variant_image'] ?? null) && trim($priceRow['variant_image']) !== '') {
+                $variantImagePaths[$idx] = trim($priceRow['variant_image']);
+            }
+        }
+
+        DB::transaction(function () use ($product, $validated, $coverPath, $existingGallery, $isFeatured, $isDealOfWeek, $variantSchema, $highlightTags, $variantImagePaths) {
             $product->update([
                 'name' => $validated['name'],
                 'slug' => Str::slug($validated['name']),
@@ -249,7 +337,12 @@ class ProductController extends Controller
                 'cover_image' => $coverPath,
                 'gallery_images' => ! empty($existingGallery) ? array_values($existingGallery) : null,
                 'specifications' => $validated['specifications'] ?? [],
+                'variant_attributes_schema' => $variantSchema,
                 'is_featured' => $isFeatured,
+                'is_deal_of_week' => $isDealOfWeek,
+                'deal_sort_order' => (int) ($validated['deal_sort_order'] ?? 0),
+                'tax_label' => ! empty($validated['tax_label']) ? trim((string) $validated['tax_label']) : 'Incl GST',
+                'highlight_tags' => $highlightTags,
                 'badge_text' => isset($validated['badge_text']) && trim((string) $validated['badge_text']) !== ''
                     ? trim((string) $validated['badge_text'])
                     : null,
@@ -258,15 +351,27 @@ class ProductController extends Controller
             // Sync UOM prices
             $product->uomPrices()->delete();
 
-            foreach ($validated['pricing_matrix'] as $priceRow) {
+            foreach ($validated['pricing_matrix'] as $idx => $priceRow) {
+                $variantAttrs = ! empty($priceRow['variant_attributes']) && is_array($priceRow['variant_attributes'])
+                    ? $priceRow['variant_attributes']
+                    : null;
+                $variantLabel = ! empty($priceRow['variant_label'])
+                    ? trim((string) $priceRow['variant_label'])
+                    : ($variantAttrs ? implode(' • ', array_values($variantAttrs)) : null);
+
                 ProductUomPrice::create([
                     'product_id' => $product->id,
                     'uom_id' => $priceRow['uom_id'],
-                    'variant_label' => $priceRow['variant_label'] ?? null,
+                    'variant_label' => $variantLabel,
+                    'variant_attributes' => $variantAttrs,
+                    'variant_image' => $variantImagePaths[$idx] ?? null,
+                    'variant_sku' => $priceRow['variant_sku'] ?? null,
+                    'sort_order' => (int) ($priceRow['sort_order'] ?? $idx),
                     'conversion_factor' => $priceRow['conversion_factor'],
                     'selling_price' => $priceRow['selling_price'],
                     'mrp' => $priceRow['mrp'] ?? null,
                     'bulk_discount_price' => $priceRow['bulk_discount_price'] ?? null,
+                    'bulk_min_qty' => $priceRow['bulk_min_qty'] ?? null,
                     'allow_loose_sale' => $priceRow['allow_loose_sale'] ?? false,
                     'min_order_qty' => $priceRow['min_order_qty'] ?? 1.00,
                     'step_qty' => $priceRow['step_qty'] ?? 1.00,

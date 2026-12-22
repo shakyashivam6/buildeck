@@ -71,7 +71,7 @@ class CustomerCartController extends Controller
             return $this->errorResponse('vendor_id is required to fetch pricing options.', 422);
         }
 
-        $vendorProduct = VendorProduct::with(['vendor', 'product.baseUom', 'product.brand', 'product.uomPrices.uom', 'uomPrices.uom'])
+        $vendorProduct = VendorProduct::with(['vendor', 'product.baseUom', 'product.brand', 'product.uomPrices.uom', 'uomPrices.uom', 'uomPrices.productUomPrice.product'])
             ->where('vendor_id', $vendorId)
             ->where('product_id', $productId)
             ->where('is_available', true)
@@ -88,6 +88,11 @@ class CustomerCartController extends Controller
         $activeVendorUoms = $vendorProduct->uomPrices->where('is_active', true);
         $uomTiers = $activeVendorUoms->isNotEmpty() ? $activeVendorUoms : $product->uomPrices;
 
+        $schema = is_array($product->variant_attributes_schema)
+            ? array_values(array_filter($product->variant_attributes_schema))
+            : [];
+        $structuredVariants = [];
+
         // Traverse configured UOM variants (Vendor-specific if available, fallback to Master)
         foreach ($uomTiers as $uomPrice) {
             $conversionFactor = (float) $uomPrice->conversion_factor;
@@ -99,6 +104,45 @@ class CustomerCartController extends Controller
             $mrp = $uomPrice->mrp ? round((float) $uomPrice->mrp, 2) : null;
             $variantName = $uomPrice->variant_label ?: ($uomPrice->uom?->name ?? 'Pack');
             $isVendorUom = $uomPrice instanceof \App\Models\VendorProductUom;
+            $masterUom = $isVendorUom ? $uomPrice->productUomPrice : $uomPrice;
+            $variantAttrs = $masterUom?->variant_attributes;
+            $variantImageUrl = $masterUom?->variant_image_url ?? $product->cover_image_url;
+            $discountPercent = ($mrp && $mrp > $sellingPrice)
+                ? (int) round((($mrp - $sellingPrice) / $mrp) * 100)
+                : 0;
+            $bulkPrice = $uomPrice->bulk_discount_price
+                ? (float) $uomPrice->bulk_discount_price
+                : ($masterUom?->bulk_discount_price ? (float) $masterUom->bulk_discount_price : null);
+            $bulkMinQty = $uomPrice->bulk_min_qty
+                ? (float) $uomPrice->bulk_min_qty
+                : ($masterUom?->bulk_min_qty ? (float) $masterUom->bulk_min_qty : null);
+            $variantStock = ($isVendorUom && $uomPrice->stock !== null) ? (float) $uomPrice->stock : null;
+            $lastAttrName = ! empty($schema) ? $schema[count($schema) - 1] : null;
+            $optionValue = ($lastAttrName && is_array($variantAttrs) && isset($variantAttrs[$lastAttrName]))
+                ? (string) $variantAttrs[$lastAttrName]
+                : ($uomPrice->variant_label ?: ($uomPrice->uom?->name ?? 'Standard'));
+
+            $structuredVariants[] = [
+                'vendor_product_uom_id' => $isVendorUom ? $uomPrice->id : null,
+                'product_uom_price_id' => $isVendorUom ? $uomPrice->product_uom_price_id : $uomPrice->id,
+                'variant_label' => $uomPrice->variant_label,
+                'variant_attributes' => $variantAttrs,
+                'option_value' => $optionValue,
+                'variant_image_url' => $variantImageUrl,
+                'uom_id' => $uomPrice->uom_id,
+                'uom_name' => $uomPrice->uom?->name,
+                'unit_symbol' => $uomPrice->uom?->symbol,
+                'selling_price' => $sellingPrice,
+                'mrp' => $mrp,
+                'discount_percent' => $discountPercent,
+                'bulk_discount_price' => $bulkPrice,
+                'bulk_min_qty' => $bulkMinQty,
+                'min_qty' => (float) ($uomPrice->min_order_qty ?: 1.00),
+                'step_qty' => (float) ($uomPrice->step_qty ?: 1.00),
+                'stock' => $variantStock,
+                'is_default' => (bool) $uomPrice->is_default_selling_unit,
+                'is_available' => $variantStock === null || $variantStock > 0,
+            ];
 
             // 1. Complete Package / Variant Option (e.g. 1 Kg Pack, 2 Kg Pack, Length, etc.)
             $options[] = [
@@ -149,15 +193,44 @@ class CustomerCartController extends Controller
             }
         }
 
+        $filterAttributes = [];
+        $optionAttribute = null;
+        if (! empty($schema)) {
+            $optionAttribute = $schema[count($schema) - 1];
+            $filterNames = array_slice($schema, 0, -1);
+            foreach ($filterNames as $attrName) {
+                $values = collect($structuredVariants)
+                    ->map(fn ($v) => $v['variant_attributes'][$attrName] ?? null)
+                    ->filter(fn ($val) => $val !== null && $val !== '')
+                    ->unique()
+                    ->values()
+                    ->all();
+                if (! empty($values)) {
+                    $filterAttributes[] = [
+                        'name' => $attrName,
+                        'values' => $values,
+                    ];
+                }
+            }
+        }
+
         return $this->successResponse('Product packaging & pricing options loaded.', [
             'product_id' => $product->id,
             'product_name' => $product->name,
             'brand' => $product->brand?->name,
             'cover_image_url' => $product->cover_image_url,
+            'tax_label' => $product->tax_label ?: 'Incl GST',
             'vendor' => [
                 'id' => $vendorProduct->vendor_id,
                 'vendor_name' => $vendorProduct->vendor?->vendor_name,
+                'delivery_eta_text' => $vendorProduct->vendor?->delivery_eta_text ?: '60 Mins',
                 'is_available' => (bool) $vendorProduct->is_available,
+            ],
+            'variant_selector' => [
+                'has_variants' => ! empty($schema) || count($structuredVariants) > 1,
+                'filter_attributes' => $filterAttributes,
+                'option_attribute' => $optionAttribute,
+                'variants' => $structuredVariants,
             ],
             'options' => $options,
         ]);
@@ -202,6 +275,10 @@ class CustomerCartController extends Controller
 
         $resolvedUomId = $uomId ?: ($vendorUom?->uom_id ?? $masterUom?->uom_id);
         $variantLabel = $vendorUom?->variant_label ?? $masterUom?->variant_label;
+
+        if ($vendorUom && $vendorUom->stock !== null && (float) $vendorUom->stock < $quantity) {
+            return $this->errorResponse("Only {$vendorUom->stock} units available for this variant.", 422);
+        }
 
         // Validate loose sale permission
         if ($purchaseType === 'loose') {

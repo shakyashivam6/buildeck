@@ -40,14 +40,23 @@ class ProductUomPrice extends Model
      *
      * @var list<string>
      */
+    protected $appends = [
+        'variant_image_url',
+    ];
+
     protected $fillable = [
         'product_id',
         'uom_id',
         'variant_label',
+        'variant_attributes',
+        'variant_image',
+        'variant_sku',
+        'sort_order',
         'conversion_factor',
         'selling_price',
         'mrp',
         'bulk_discount_price',
+        'bulk_min_qty',
         'allow_loose_sale',
         'min_order_qty',
         'step_qty',
@@ -64,15 +73,34 @@ class ProductUomPrice extends Model
     {
         return [
             'conversion_factor' => 'decimal:4',
+            'variant_attributes' => 'array',
+            'sort_order' => 'integer',
             'selling_price' => 'decimal:2',
             'mrp' => 'decimal:2',
             'bulk_discount_price' => 'decimal:2',
+            'bulk_min_qty' => 'decimal:2',
             'allow_loose_sale' => 'boolean',
             'min_order_qty' => 'decimal:2',
             'step_qty' => 'decimal:2',
             'pack_contain_qty' => 'decimal:2',
             'is_default_selling_unit' => 'boolean',
         ];
+    }
+
+    /**
+     * URL of the variant image, falling back to the master product cover image.
+     */
+    public function getVariantImageUrlAttribute(): ?string
+    {
+        if (! $this->variant_image) {
+            return $this->product?->cover_image_url;
+        }
+
+        if (str_starts_with($this->variant_image, 'http://') || str_starts_with($this->variant_image, 'https://')) {
+            return $this->variant_image;
+        }
+
+        return asset('storage/' . $this->variant_image);
     }
 
     /**

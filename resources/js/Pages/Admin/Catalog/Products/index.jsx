@@ -43,6 +43,11 @@ export default function ProductsIndex({
         brand_id: '',
         description: '',
         is_featured: false,
+        is_deal_of_week: false,
+        deal_sort_order: 0,
+        tax_label: 'Incl GST',
+        highlight_tags: [],
+        variant_attributes_schema: [],
         badge_text: '',
         cover_image: null,
         gallery_images: [],
@@ -52,10 +57,14 @@ export default function ProductsIndex({
             {
                 uom_id: '',
                 variant_label: '',
+                variant_attributes: null,
+                variant_image: null,
+                variant_image_path: '',
                 conversion_factor: 1.0,
                 selling_price: '',
                 mrp: '',
                 bulk_discount_price: '',
+                bulk_min_qty: '',
                 allow_loose_sale: false,
                 min_order_qty: 1,
                 step_qty: 1,
@@ -64,6 +73,98 @@ export default function ProductsIndex({
             },
         ],
     });
+
+    const [attributeBuilder, setAttributeBuilder] = useState([]);
+    const [newTagLabel, setNewTagLabel] = useState('');
+    const [newTagType, setNewTagType] = useState('neutral');
+
+    const addAttributeRow = () => {
+        setAttributeBuilder([...attributeBuilder, { name: '', valuesText: '' }]);
+    };
+
+    const removeAttributeRow = (idx) => {
+        const updated = attributeBuilder.filter((_, i) => i !== idx);
+        setAttributeBuilder(updated);
+    };
+
+    const updateAttributeRow = (idx, field, val) => {
+        const updated = [...attributeBuilder];
+        updated[idx] = { ...updated[idx], [field]: val };
+        setAttributeBuilder(updated);
+    };
+
+    const generateVariantMatrix = () => {
+        const validAttrs = attributeBuilder
+            .map((a) => ({
+                name: a.name.trim(),
+                values: a.valuesText.split(',').map((v) => v.trim()).filter(Boolean),
+            }))
+            .filter((a) => a.name && a.values.length > 0);
+
+        if (validAttrs.length === 0) return;
+
+        // Cartesian product
+        let combos = [{}];
+        for (const attr of validAttrs) {
+            const next = [];
+            for (const combo of combos) {
+                for (const val of attr.values) {
+                    next.push({ ...combo, [attr.name]: val });
+                }
+            }
+            combos = next;
+        }
+
+        const baseRow = data.pricing_matrix[0] || {
+            uom_id: '',
+            conversion_factor: 1.0,
+            selling_price: '',
+            mrp: '',
+            bulk_discount_price: '',
+            bulk_min_qty: '',
+            allow_loose_sale: false,
+            min_order_qty: 1,
+            step_qty: 1,
+            pack_contain_qty: '',
+        };
+
+        const generatedRows = combos.map((combo, idx) => ({
+            uom_id: baseRow.uom_id || '',
+            variant_label: Object.values(combo).join(' • '),
+            variant_attributes: combo,
+            variant_image: null,
+            variant_image_path: '',
+            conversion_factor: baseRow.conversion_factor || 1.0,
+            selling_price: baseRow.selling_price || '',
+            mrp: baseRow.mrp || '',
+            bulk_discount_price: baseRow.bulk_discount_price || '',
+            bulk_min_qty: baseRow.bulk_min_qty || '',
+            allow_loose_sale: Boolean(baseRow.allow_loose_sale),
+            min_order_qty: baseRow.min_order_qty || 1,
+            step_qty: baseRow.step_qty || 1,
+            pack_contain_qty: baseRow.pack_contain_qty || '',
+            is_default_selling_unit: idx === 0,
+        }));
+
+        setData({
+            ...data,
+            variant_attributes_schema: validAttrs.map((a) => a.name),
+            pricing_matrix: generatedRows,
+        });
+    };
+
+    const addHighlightTag = () => {
+        if (!newTagLabel.trim()) return;
+        setData('highlight_tags', [
+            ...(data.highlight_tags || []),
+            { label: newTagLabel.trim(), type: newTagType },
+        ]);
+        setNewTagLabel('');
+    };
+
+    const removeHighlightTag = (idx) => {
+        setData('highlight_tags', (data.highlight_tags || []).filter((_, i) => i !== idx));
+    };
 
     const handleSubCategoryChange = (subCatId) => {
         const selected = subCategories.find(s => s.id === parseInt(subCatId));
@@ -205,6 +306,21 @@ export default function ProductsIndex({
             setExistingGallery([]);
         }
 
+        setAttributeBuilder(
+            Array.isArray(item.variant_attributes_schema)
+                ? item.variant_attributes_schema.map((name) => {
+                    const vals = Array.from(
+                        new Set(
+                            (item.uom_prices || [])
+                                .map((p) => p.variant_attributes?.[name])
+                                .filter(Boolean)
+                        )
+                    );
+                    return { name, valuesText: vals.join(', ') };
+                })
+                : []
+        );
+
         setData({
             name: item.name,
             sku: item.sku || '',
@@ -212,6 +328,11 @@ export default function ProductsIndex({
             brand_id: item.brand_id || '',
             description: item.description || '',
             is_featured: !!item.is_featured,
+            is_deal_of_week: !!item.is_deal_of_week,
+            deal_sort_order: item.deal_sort_order || 0,
+            tax_label: item.tax_label || 'Incl GST',
+            highlight_tags: Array.isArray(item.highlight_tags) ? item.highlight_tags : [],
+            variant_attributes_schema: Array.isArray(item.variant_attributes_schema) ? item.variant_attributes_schema : [],
             badge_text: item.badge_text || '',
             cover_image: null,
             gallery_images: [],
@@ -221,10 +342,14 @@ export default function ProductsIndex({
                 ? item.uom_prices.map(p => ({
                     uom_id: p.uom_id,
                     variant_label: p.variant_label || '',
+                    variant_attributes: p.variant_attributes || null,
+                    variant_image: null,
+                    variant_image_path: p.variant_image || '',
                     conversion_factor: parseFloat(p.conversion_factor),
                     selling_price: parseFloat(p.selling_price),
                     mrp: p.mrp ? parseFloat(p.mrp) : '',
                     bulk_discount_price: p.bulk_discount_price ? parseFloat(p.bulk_discount_price) : '',
+                    bulk_min_qty: p.bulk_min_qty ? parseFloat(p.bulk_min_qty) : '',
                     allow_loose_sale: !!p.allow_loose_sale,
                     min_order_qty: parseFloat(p.min_order_qty),
                     step_qty: parseFloat(p.step_qty),
@@ -621,7 +746,7 @@ export default function ProductsIndex({
                                     </div>
                                 </div>
 
-                                <div className="col-md-8">
+                                <div className="col-md-4">
                                     <label className="form-label fw-semibold">Card Badge Text (Optional)</label>
                                     <input
                                         type="text"
@@ -632,6 +757,117 @@ export default function ProductsIndex({
                                         placeholder="e.g. Best Seller, Trending, New"
                                     />
                                 </div>
+
+                                <div className="col-md-4 d-flex align-items-end">
+                                    <div className="form-check form-switch p-2 border rounded w-100">
+                                        <input
+                                            type="checkbox"
+                                            className="form-check-input ms-0 me-2"
+                                            id="productDealWeekSwitch"
+                                            checked={data.is_deal_of_week}
+                                            onChange={(e) => setData('is_deal_of_week', e.target.checked)}
+                                        />
+                                        <label className="form-check-label fw-semibold" htmlFor="productDealWeekSwitch">
+                                            Deals Of The Week
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div className="col-md-2">
+                                    <label className="form-label fw-semibold">Deal Order</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        className="form-control"
+                                        value={data.deal_sort_order}
+                                        onChange={(e) => setData('deal_sort_order', e.target.value)}
+                                    />
+                                </div>
+
+                                <div className="col-md-2">
+                                    <label className="form-label fw-semibold">Tax Label</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        value={data.tax_label}
+                                        onChange={(e) => setData('tax_label', e.target.value)}
+                                        placeholder="Incl GST"
+                                    />
+                                </div>
+
+                                <div className="col-md-12">
+                                    <label className="form-label fw-semibold">Highlight / Trust / Offer Chips (Optional)</label>
+                                    <div className="d-flex flex-wrap gap-2 mb-2">
+                                        {(data.highlight_tags || []).map((tag, idx) => (
+                                            <span key={idx} className="badge bg-light text-dark border px-2 py-1 d-inline-flex align-items-center gap-1">
+                                                <span>{tag.label}</span>
+                                                <small className="text-muted">({tag.type})</small>
+                                                <button type="button" className="btn-close btn-close-sm ms-1" style={{ fontSize: '9px' }} onClick={() => removeHighlightTag(idx)} />
+                                            </span>
+                                        ))}
+                                    </div>
+                                    <div className="input-group input-group-sm" style={{ maxWidth: '520px' }}>
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            placeholder="e.g. Fresh Stock, 100% Genuine, 12 yr warranty"
+                                            value={newTagLabel}
+                                            onChange={(e) => setNewTagLabel(e.target.value)}
+                                        />
+                                        <select className="form-select" style={{ maxWidth: '135px' }} value={newTagType} onChange={(e) => setNewTagType(e.target.value)}>
+                                            <option value="neutral">Spec / Neutral</option>
+                                            <option value="verified">Genuine / Trust</option>
+                                            <option value="promo">Offer / Promo</option>
+                                            <option value="social_proof">Sold Count</option>
+                                        </select>
+                                        <button type="button" className="btn btn-outline-primary" onClick={addHighlightTag}>Add Chip</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Dynamic Variant Attributes Generator */}
+                            <div className="border rounded p-3 bg-light-subtle mb-4">
+                                <div className="d-flex justify-content-between align-items-center mb-2">
+                                    <div>
+                                        <h6 className="fw-bold mb-0">Dynamic Variant Attributes (Optional — 0, 1, 2, 3+ Levels)</h6>
+                                        <small className="text-muted">First attributes become filter pills; last attribute becomes purchasable rows.</small>
+                                    </div>
+                                    <div className="d-flex gap-2">
+                                        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={addAttributeRow}>
+                                            + Add Attribute
+                                        </button>
+                                        {attributeBuilder.length > 0 && (
+                                            <button type="button" className="btn btn-primary btn-sm" onClick={generateVariantMatrix}>
+                                                Generate Combinations
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                                {attributeBuilder.map((attr, idx) => (
+                                    <div className="row g-2 align-items-center mb-2" key={idx}>
+                                        <div className="col-md-3">
+                                            <input
+                                                type="text"
+                                                className="form-control form-control-sm"
+                                                placeholder="Attribute (e.g. Coil Size)"
+                                                value={attr.name}
+                                                onChange={(e) => updateAttributeRow(idx, 'name', e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="col-md-8">
+                                            <input
+                                                type="text"
+                                                className="form-control form-control-sm"
+                                                placeholder="Comma-separated values (e.g. 90 Meters, 180 Meters)"
+                                                value={attr.valuesText}
+                                                onChange={(e) => updateAttributeRow(idx, 'valuesText', e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="col-md-1">
+                                            <button type="button" className="btn btn-sm btn-outline-danger w-100" onClick={() => removeAttributeRow(idx)}>×</button>
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
 
                             {/* Section 2: Product Images & Media */}
@@ -867,13 +1103,29 @@ export default function ProductsIndex({
                                                         valueKey="id"
                                                     />
                                                 </td>
-                                                <td style={{ minWidth: '150px' }}>
+                                                <td style={{ minWidth: '170px' }}>
                                                     <input
                                                         type="text"
                                                         className="form-control form-control-sm"
                                                         placeholder="e.g. 1 Kg Pack / 12m"
                                                         value={row.variant_label || ''}
                                                         onChange={(e) => updateMatrixRow(index, 'variant_label', e.target.value)}
+                                                    />
+                                                    {row.variant_attributes && (
+                                                        <div className="d-flex flex-wrap gap-1 mt-1">
+                                                            {Object.entries(row.variant_attributes).map(([k, v]) => (
+                                                                <span key={k} className="badge bg-info-subtle text-info-emphasis" style={{ fontSize: '10px' }}>
+                                                                    {k}: {v}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        className="form-control form-control-sm mt-1"
+                                                        title="Variant Image (optional)"
+                                                        onChange={(e) => updateMatrixRow(index, 'variant_image', e.target.files[0] || null)}
                                                     />
                                                 </td>
                                                 <td>

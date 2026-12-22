@@ -138,9 +138,13 @@ export default function VendorStocksIndex({
                 product_uom_price_id: pRow.id,
                 uom_id: pRow.uom_id,
                 variant_label: pRow.variant_label || '',
+                variant_attributes: pRow.variant_attributes || null,
                 conversion_factor: pRow.conversion_factor,
                 selling_price: pRow.selling_price || '',
                 mrp: pRow.mrp || '',
+                stock: '',
+                bulk_discount_price: pRow.bulk_discount_price || '',
+                bulk_min_qty: pRow.bulk_min_qty || '',
                 allow_loose_sale: Boolean(pRow.allow_loose_sale),
                 min_order_qty: pRow.min_order_qty || '1',
                 step_qty: pRow.step_qty || '1',
@@ -384,6 +388,9 @@ export default function VendorStocksIndex({
                         conversion_factor: v.conversion_factor,
                         selling_price: v.selling_price || '',
                         mrp: v.mrp || '',
+                        stock: v.stock !== null && v.stock !== undefined ? v.stock : '',
+                        bulk_discount_price: v.bulk_discount_price || '',
+                        bulk_min_qty: v.bulk_min_qty || '',
                         allow_loose_sale: Boolean(v.allow_loose_sale),
                         min_order_qty: v.min_order_qty || '1',
                         step_qty: v.step_qty || '1',
@@ -401,6 +408,9 @@ export default function VendorStocksIndex({
                 conversion_factor: row.conversion_factor,
                 selling_price: row.selling_price || '',
                 mrp: row.mrp || '',
+                stock: row.stock !== null && row.stock !== undefined ? row.stock : '',
+                bulk_discount_price: row.bulk_discount_price || '',
+                bulk_min_qty: row.bulk_min_qty || '',
                 allow_loose_sale: Boolean(row.allow_loose_sale),
                 min_order_qty: row.min_order_qty || '1',
                 step_qty: row.step_qty || '1',
@@ -781,6 +791,7 @@ export default function VendorStocksIndex({
                                                             <th style={{ minWidth: '140px' }}>Variant / Pack Label</th>
                                                             <th style={{ width: '120px' }}>Selling Price (₹) *</th>
                                                             <th style={{ width: '110px' }}>MRP (₹)</th>
+                                                            <th style={{ width: '95px' }}>Stock</th>
                                                             <th style={{ width: '110px' }}>
                                                                 <div className="d-flex align-items-center justify-content-between">
                                                                     <span>Factor to Base</span>
@@ -881,6 +892,16 @@ export default function VendorStocksIndex({
                                                                         placeholder="0.00"
                                                                         value={row.mrp}
                                                                         onChange={(e) => updateAssignMatrixRow(index, 'mrp', e.target.value)}
+                                                                    />
+                                                                </td>
+                                                                <td>
+                                                                    <input
+                                                                        type="number"
+                                                                        step="0.01"
+                                                                        className="form-control form-control-sm"
+                                                                        placeholder="Qty"
+                                                                        value={row.stock ?? ''}
+                                                                        onChange={(e) => updateAssignMatrixRow(index, 'stock', e.target.value)}
                                                                     />
                                                                 </td>
                                                                 <td>
@@ -1073,6 +1094,7 @@ export default function VendorStocksIndex({
                                                         <th style={{ minWidth: '140px' }}>Variant / Pack Label</th>
                                                         <th style={{ width: '120px' }}>Selling Price (₹) *</th>
                                                         <th style={{ width: '110px' }}>MRP (₹)</th>
+                                                        <th style={{ width: '95px' }}>Stock</th>
                                                         <th style={{ width: '110px' }}>
                                                             <div className="d-flex align-items-center justify-content-between">
                                                                 <span>Factor to Base</span>
@@ -1147,6 +1169,16 @@ export default function VendorStocksIndex({
                                                                     className="form-control form-control-sm"
                                                                     value={row.mrp}
                                                                     onChange={(e) => updateEditMatrixRow(index, 'mrp', e.target.value)}
+                                                                />
+                                                            </td>
+                                                            <td>
+                                                                <input
+                                                                    type="number"
+                                                                    step="0.01"
+                                                                    className="form-control form-control-sm"
+                                                                    placeholder="Qty"
+                                                                    value={row.stock ?? ''}
+                                                                    onChange={(e) => updateEditMatrixRow(index, 'stock', e.target.value)}
                                                                 />
                                                             </td>
                                                             <td>

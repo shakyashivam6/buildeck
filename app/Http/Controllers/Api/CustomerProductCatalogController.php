@@ -69,13 +69,15 @@ class CustomerProductCatalogController extends Controller
         $categoryId = $request->integer('category_id') ?: null;
         $search = $request->string('search')->toString() ?: null;
         $featuredOnly = $request->boolean('featured') || $request->boolean('is_featured');
+        $dealsOfWeekOnly = $request->boolean('deals_of_week') || $request->boolean('is_deal_of_week');
 
         $items = $this->catalogService->getNearbyItems(
             $coords['lat'] ?? null,
             $coords['long'] ?? null,
             $categoryId,
             $search,
-            $featuredOnly
+            $featuredOnly,
+            $dealsOfWeekOnly
         );
 
         return $this->successResponse('Nearby items fetched successfully.', [
@@ -260,6 +262,10 @@ class CustomerProductCatalogController extends Controller
                 null,
                 null,
                 true
+            ),
+            'deals_of_the_week' => $this->catalogService->getDealsOfTheWeek(
+                $coords['lat'] ?? null,
+                $coords['long'] ?? null
             ),
             'support' => SupportSetting::current()->toApiArray(),
         ]);

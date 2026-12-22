@@ -87,7 +87,7 @@ class VendorStockController extends Controller
         $masterProducts = Product::where('is_active', true)
             ->with(['baseUom', 'uomPrices.uom'])
             ->orderBy('name')
-            ->get(['id', 'name', 'sku', 'base_uom_id']);
+            ->get(['id', 'name', 'sku', 'base_uom_id', 'cover_image', 'variant_attributes_schema', 'tax_label', 'highlight_tags']);
 
         $unitsOfMeasure = UnitOfMeasure::orderBy('name')
             ->get(['id', 'name', 'symbol', 'unit_category']);
@@ -130,6 +130,9 @@ class VendorStockController extends Controller
             'pricing_matrix.*.conversion_factor' => ['required_with:pricing_matrix', 'numeric', 'min:0.0001'],
             'pricing_matrix.*.selling_price' => ['required_with:pricing_matrix', 'numeric', 'min:0.01'],
             'pricing_matrix.*.mrp' => ['nullable', 'numeric', 'min:0'],
+            'pricing_matrix.*.stock' => ['nullable', 'numeric', 'min:0'],
+            'pricing_matrix.*.bulk_discount_price' => ['nullable', 'numeric', 'min:0'],
+            'pricing_matrix.*.bulk_min_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.allow_loose_sale' => ['nullable', 'boolean'],
             'pricing_matrix.*.min_order_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.step_qty' => ['nullable', 'numeric', 'min:0.01'],
@@ -211,6 +214,9 @@ class VendorStockController extends Controller
                         'conversion_factor' => $pRow['conversion_factor'],
                         'selling_price' => $pRow['selling_price'],
                         'mrp' => ! empty($pRow['mrp']) ? $pRow['mrp'] : null,
+                        'stock' => isset($pRow['stock']) && $pRow['stock'] !== '' ? (float) $pRow['stock'] : null,
+                        'bulk_discount_price' => ! empty($pRow['bulk_discount_price']) ? $pRow['bulk_discount_price'] : null,
+                        'bulk_min_qty' => ! empty($pRow['bulk_min_qty']) ? $pRow['bulk_min_qty'] : null,
                         'allow_loose_sale' => ! empty($pRow['allow_loose_sale']),
                         'min_order_qty' => $pRow['min_order_qty'] ?? 1.00,
                         'step_qty' => $pRow['step_qty'] ?? 1.00,
@@ -260,6 +266,9 @@ class VendorStockController extends Controller
             'pricing_matrix.*.conversion_factor' => ['required_with:pricing_matrix', 'numeric', 'min:0.0001'],
             'pricing_matrix.*.selling_price' => ['required_with:pricing_matrix', 'numeric', 'min:0.01'],
             'pricing_matrix.*.mrp' => ['nullable', 'numeric', 'min:0'],
+            'pricing_matrix.*.stock' => ['nullable', 'numeric', 'min:0'],
+            'pricing_matrix.*.bulk_discount_price' => ['nullable', 'numeric', 'min:0'],
+            'pricing_matrix.*.bulk_min_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.allow_loose_sale' => ['nullable', 'boolean'],
             'pricing_matrix.*.min_order_qty' => ['nullable', 'numeric', 'min:0.01'],
             'pricing_matrix.*.step_qty' => ['nullable', 'numeric', 'min:0.01'],

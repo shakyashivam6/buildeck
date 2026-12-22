@@ -25,6 +25,7 @@ class VendorProfile extends Model
         'pincode',
         'supply_radius',
         'basic_delivery_charge',
+        'delivery_eta_text',
         'lat',
         'long',
         'gst',

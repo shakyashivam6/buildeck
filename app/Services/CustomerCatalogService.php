@@ -118,7 +118,8 @@ class CustomerCatalogService
         ?float $customerLong,
         ?int $categoryId = null,
         ?string $search = null,
-        bool $featuredOnly = false
+        bool $featuredOnly = false,
+        bool $dealsOfWeekOnly = false
     ): array {
         $vendors = $this->getNearbyVendors($customerLat, $customerLong);
         $vendorIds = $vendors->pluck('id')->all();
@@ -128,12 +129,17 @@ class CustomerCatalogService
         }
 
         // Fetch vendor products that are marked available
-        $vendorProducts = VendorProduct::with(['product.brand', 'product.subCategory'])
+        $vendorProducts = VendorProduct::with(['vendor', 'product.brand', 'product.subCategory', 'product.uomPrices', 'uomPrices.productUomPrice'])
             ->whereIn('vendor_id', $vendorIds)
             ->where('is_available', true)
             ->when($featuredOnly, function ($query) {
                 $query->whereHas('product', function ($pQuery) {
                     $pQuery->where('is_featured', true);
+                });
+            })
+            ->when($dealsOfWeekOnly, function ($query) {
+                $query->whereHas('product', function ($pQuery) {
+                    $pQuery->where('is_deal_of_week', true);
                 });
             })
             ->when($search, function ($query, $term) {
@@ -165,21 +171,78 @@ class CustomerCatalogService
             $availableVendorsCount = $vpGroup->pluck('vendor_id')->unique()->count();
             $startingPrice = (float) $vpGroup->min('amount');
 
+            // Compute lowest active variant price, matching MRP, discount %, and bulk best price
+            $activeVariants = $vpGroup->flatMap(fn ($vp) => $vp->uomPrices->where('is_active', true));
+            $bestVariant = $activeVariants->sortBy('selling_price')->first();
+            $displayPrice = $bestVariant ? (float) $bestVariant->selling_price : $startingPrice;
+            $displayMrp = $bestVariant?->mrp
+                ? (float) $bestVariant->mrp
+                : ($vpGroup->whereNotNull('mrp')->min('mrp') ? (float) $vpGroup->whereNotNull('mrp')->min('mrp') : null);
+            $discountPercent = ($displayMrp && $displayMrp > $displayPrice)
+                ? (int) round((($displayMrp - $displayPrice) / $displayMrp) * 100)
+                : 0;
+            $bulkPrice = $bestVariant?->bulk_discount_price
+                ? (float) $bestVariant->bulk_discount_price
+                : ($bestVariant?->productUomPrice?->bulk_discount_price ? (float) $bestVariant->productUomPrice->bulk_discount_price : null);
+            $bulkMinQty = $bestVariant?->bulk_min_qty
+                ? (float) $bestVariant->bulk_min_qty
+                : ($bestVariant?->productUomPrice?->bulk_min_qty ? (float) $bestVariant->productUomPrice->bulk_min_qty : null);
+
+            $optionsCount = $activeVariants->isNotEmpty()
+                ? $activeVariants->unique(fn ($u) => $u->product_uom_price_id ?: $u->id)->count()
+                : $product->uomPrices->count();
+            $schema = $product->variant_attributes_schema ?? [];
+            $hasVariants = ! empty($schema) || $optionsCount > 1;
+            $deliveryEta = $firstVp->vendor?->delivery_eta_text ?: '60 Mins';
+
             $items[] = [
                 'id' => $product->id,
                 'name' => $product->name,
                 'brand_name' => $product->brand?->name ?? '',
                 'cover_image_url' => $product->cover_image_url,
+                'gallery_image_urls' => $product->gallery_image_urls,
                 'base_uom' => $product->baseUom?->name ?? '',
                 'base_uom_symbol' => $product->baseUom?->symbol ?? '',
                 'available_vendors_count' => $availableVendorsCount,
-                'starting_price' => round($startingPrice, 2),
+                'starting_price' => round($displayPrice, 2),
+                'mrp' => $displayMrp ? round($displayMrp, 2) : null,
+                'discount_percent' => $discountPercent,
+                'bulk_discount_price' => $bulkPrice ? round($bulkPrice, 2) : null,
+                'bulk_min_qty' => $bulkMinQty,
+                'tax_label' => $product->tax_label ?: 'Incl GST',
+                'highlight_tags' => $product->highlight_tags ?? [],
+                'delivery_eta_text' => $deliveryEta,
+                'has_variants' => $hasVariants,
+                'options_count' => $optionsCount,
                 'is_featured' => (bool) $product->is_featured,
+                'is_deal_of_week' => (bool) $product->is_deal_of_week,
+                'deal_sort_order' => (int) $product->deal_sort_order,
                 'badge_text' => $product->badge_text,
             ];
         }
 
+        if ($dealsOfWeekOnly) {
+            usort($items, fn (array $a, array $b) => $a['deal_sort_order'] <=> $b['deal_sort_order']);
+        }
+
         return $items;
+    }
+
+    /**
+     * Get Deals Of The Week section payload for customer homescreen.
+     *
+     * @return array<string, mixed>
+     */
+    public function getDealsOfTheWeek(?float $customerLat, ?float $customerLong): array
+    {
+        $items = $this->getNearbyItems($customerLat, $customerLong, null, null, false, true);
+        $count = count($items);
+
+        return [
+            'title' => 'Deals Of The Week',
+            'subtitle' => "{$count} products at our lowest ever price",
+            'items' => $items,
+        ];
     }
 
     /**
@@ -201,7 +264,7 @@ class CustomerCatalogService
         $vendorMap = $vendors->keyBy('id');
         $vendorIds = $vendors->pluck('id')->all();
 
-        $vendorProducts = VendorProduct::with(['vendor', 'uomPrices.uom'])
+        $vendorProducts = VendorProduct::with(['vendor', 'uomPrices.uom', 'uomPrices.productUomPrice.product'])
             ->where('product_id', $productId)
             ->whereIn('vendor_id', $vendorIds)
             ->where('is_available', true)
@@ -237,8 +300,13 @@ class CustomerCatalogService
                     'uom_name' => $up->uom?->name,
                     'uom_symbol' => $up->uom?->symbol,
                     'variant_label' => $up->variant_label,
+                    'variant_attributes' => $up->productUomPrice?->variant_attributes,
+                    'variant_image_url' => $up->productUomPrice?->variant_image_url ?? $product->cover_image_url,
                     'selling_price' => round((float) $up->selling_price, 2),
                     'mrp' => $up->mrp ? round((float) $up->mrp, 2) : null,
+                    'bulk_discount_price' => $up->bulk_discount_price ? round((float) $up->bulk_discount_price, 2) : null,
+                    'bulk_min_qty' => $up->bulk_min_qty ? (float) $up->bulk_min_qty : null,
+                    'stock' => $up->stock !== null ? (float) $up->stock : null,
                     'allow_loose_sale' => (bool) $up->allow_loose_sale,
                     'min_order_qty' => (float) $up->min_order_qty,
                     'step_qty' => (float) $up->step_qty,
