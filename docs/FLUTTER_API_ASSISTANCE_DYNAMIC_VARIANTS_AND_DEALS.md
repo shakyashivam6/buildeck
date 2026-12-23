@@ -151,6 +151,79 @@ This guide covers all backend API updates for:
 
 ---
 
+### 1.3 Product Details & Mobile Accordions
+**Endpoint:** `GET /api/customer/products/{productId}?lat={lat}&long={long}`
+
+#### Response Structure (`data.product`)
+```json
+{
+  "id": 11,
+  "name": "Finolex Silver FR Wire",
+  "slug": "finolex-silver-fr-wire",
+  "sku": "FIN-FR-WIRE",
+  "description": "Finolex Silver FR Wire is a premier flame-retardant electrical wire...",
+  "specifications": {
+    "Brand": "Finolex",
+    "Voltage Grade": "Up to 1100 V"
+  },
+  "faqs": [
+    {
+      "question": "What does FR stand for?",
+      "answer": "FR stands for Flame Retardant..."
+    }
+  ],
+  "returns_policy": "100% genuine ISI-certified stock...",
+  "highlight_tags": [
+    { "label": "100% Genuine", "type": "verified" },
+    { "label": "FLAT 2% OFF on 50K+", "type": "promo" }
+  ],
+  "tax_label": "Incl GST",
+  "variant_attributes_schema": ["Coil Size", "Wire Thickness", "Colour"],
+  "accordions": [
+    {
+      "key": "product_highlights",
+      "title": "Product Highlights",
+      "type": "key_value",
+      "content": {
+        "Brand": "Finolex",
+        "Voltage Grade": "Up to 1100 V"
+      }
+    },
+    {
+      "key": "product_description",
+      "title": "Product Description",
+      "type": "text",
+      "content": "Finolex Silver FR Wire is a premier..."
+    },
+    {
+      "key": "faqs",
+      "title": "FAQs",
+      "type": "faq_list",
+      "content": [
+        {
+          "question": "What does FR stand for?",
+          "answer": "FR stands for Flame Retardant..."
+        }
+      ]
+    },
+    {
+      "key": "returns_exchange_policy",
+      "title": "Returns & Exchange Policy",
+      "type": "text",
+      "content": "100% genuine ISI-certified stock..."
+    }
+  ]
+}
+```
+
+#### Flutter Accordion Rendering Guide (`ExpansionTile`)
+Loop over `data.product.accordions` and render based on `type`:
+- **`type == "key_value"` (`Product Highlights`):** Skip if `content` map is empty; otherwise render a 2-column key-value table (`content.entries`).
+- **`type == "text"` (`Product Description`, `Returns & Exchange Policy`):** Skip if `content` string is empty; otherwise render `Text(content)` with padding.
+- **`type == "faq_list"` (`FAQs`):** Skip if `content` list is empty; otherwise render each `{question, answer}` pair inside the accordion.
+
+---
+
 ## Part 2: Vendor App Integration
 
 ### 2.1 Browse Master Catalog

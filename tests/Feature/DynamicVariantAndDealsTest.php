@@ -66,6 +66,15 @@ class DynamicVariantAndDealsTest extends TestCase
             ->assertJsonPath('data.variant_selector.filter_attributes.1.name', 'Wire Thickness')
             ->assertJsonCount(24, 'data.variant_selector.variants');
 
+        // 2b. Customer Product Details API: Accordions (Highlights, Description, FAQs, Returns)
+        $finolex = Product::where('slug', 'finolex-silver-fr-wire')->firstOrFail();
+        $this->getJson("/api/customer/products/{$finolex->id}?lat=12.9716&long=77.5946")
+            ->assertOk()
+            ->assertJsonCount(4, 'data.product.accordions')
+            ->assertJsonPath('data.product.accordions.0.title', 'Product Highlights')
+            ->assertJsonPath('data.product.accordions.2.title', 'FAQs')
+            ->assertJsonCount(5, 'data.product.faqs');
+
         // 3. Customer Pricing Modal: 1-Attribute Paint
         $paint = Product::where('slug', 'asian-paints-apex-ultima-protek-base-white')->firstOrFail();
         $paintModal = $this->getJson("/api/customer/products/{$paint->id}/pricing-modal?vendor_id={$vendor->id}");

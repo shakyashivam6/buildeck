@@ -78,6 +78,10 @@ class ProductController extends Controller
             'brand_id' => ['nullable', 'exists:brands,id'],
             'description' => ['nullable', 'string'],
             'specifications' => ['nullable', 'array'],
+            'faqs' => ['nullable', 'array'],
+            'faqs.*.question' => ['required_with:faqs', 'string', 'max:255'],
+            'faqs.*.answer' => ['required_with:faqs', 'string'],
+            'returns_policy' => ['nullable', 'string'],
             'variant_attributes_schema' => ['nullable', 'array'],
             'variant_attributes_schema.*' => ['required', 'string', 'max:80'],
             'is_featured' => ['nullable', 'boolean'],
@@ -176,6 +180,15 @@ class ProductController extends Controller
                 'cover_image' => $coverPath,
                 'gallery_images' => ! empty($galleryPaths) ? $galleryPaths : null,
                 'specifications' => $validated['specifications'] ?? [],
+                'faqs' => ! empty($validated['faqs'])
+                    ? array_values(array_map(fn ($f) => [
+                        'question' => trim((string) $f['question']),
+                        'answer' => trim((string) $f['answer']),
+                    ], $validated['faqs']))
+                    : null,
+                'returns_policy' => isset($validated['returns_policy']) && trim((string) $validated['returns_policy']) !== ''
+                    ? trim((string) $validated['returns_policy'])
+                    : null,
                 'variant_attributes_schema' => $variantSchema,
                 'is_active' => true,
                 'is_featured' => $isFeatured,
@@ -233,6 +246,10 @@ class ProductController extends Controller
             'brand_id' => ['nullable', 'exists:brands,id'],
             'description' => ['nullable', 'string'],
             'specifications' => ['nullable', 'array'],
+            'faqs' => ['nullable', 'array'],
+            'faqs.*.question' => ['required_with:faqs', 'string', 'max:255'],
+            'faqs.*.answer' => ['required_with:faqs', 'string'],
+            'returns_policy' => ['nullable', 'string'],
             'variant_attributes_schema' => ['nullable', 'array'],
             'variant_attributes_schema.*' => ['required', 'string', 'max:80'],
             'is_featured' => ['nullable', 'boolean'],
@@ -349,6 +366,15 @@ class ProductController extends Controller
                 'cover_image' => $coverPath,
                 'gallery_images' => ! empty($existingGallery) ? array_values($existingGallery) : null,
                 'specifications' => $validated['specifications'] ?? [],
+                'faqs' => ! empty($validated['faqs'])
+                    ? array_values(array_map(fn ($f) => [
+                        'question' => trim((string) $f['question']),
+                        'answer' => trim((string) $f['answer']),
+                    ], $validated['faqs']))
+                    : null,
+                'returns_policy' => isset($validated['returns_policy']) && trim((string) $validated['returns_policy']) !== ''
+                    ? trim((string) $validated['returns_policy'])
+                    : null,
                 'variant_attributes_schema' => $variantSchema,
                 'is_featured' => $isFeatured,
                 'is_deal_of_week' => $isDealOfWeek,

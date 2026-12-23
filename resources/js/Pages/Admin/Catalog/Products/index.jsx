@@ -42,6 +42,9 @@ export default function ProductsIndex({
         sub_category_id: '',
         brand_id: '',
         description: '',
+        specifications: {},
+        faqs: [],
+        returns_policy: '',
         is_featured: false,
         is_deal_of_week: false,
         deal_sort_order: 0,
@@ -76,6 +79,34 @@ export default function ProductsIndex({
 
     const [newTagLabel, setNewTagLabel] = useState('');
     const [newTagType, setNewTagType] = useState('neutral');
+    const [specRows, setSpecRows] = useState([]);
+
+    const syncSpecsToForm = (rows) => {
+        setSpecRows(rows);
+        const obj = {};
+        rows.forEach((r) => {
+            if (r.key && r.key.trim()) {
+                obj[r.key.trim()] = r.value ?? '';
+            }
+        });
+        setData('specifications', obj);
+    };
+
+    const addSpecRow = () => syncSpecsToForm([...specRows, { key: '', value: '' }]);
+    const removeSpecRow = (idx) => syncSpecsToForm(specRows.filter((_, i) => i !== idx));
+    const updateSpecRow = (idx, field, val) => {
+        const updated = [...specRows];
+        updated[idx] = { ...updated[idx], [field]: val };
+        syncSpecsToForm(updated);
+    };
+
+    const addFaqRow = () => setData('faqs', [...(data.faqs || []), { question: '', answer: '' }]);
+    const removeFaqRow = (idx) => setData('faqs', (data.faqs || []).filter((_, i) => i !== idx));
+    const updateFaqRow = (idx, field, val) => {
+        const updated = [...(data.faqs || [])];
+        updated[idx] = { ...updated[idx], [field]: val };
+        setData('faqs', updated);
+    };
 
     const selectedSubCategory = useMemo(
         () => subCategories.find((s) => s.id === parseInt(data.sub_category_id)) || null,
@@ -310,6 +341,7 @@ export default function ProductsIndex({
         setGalleryPreviews([]);
         setExistingGallery([]);
         setRemovedGalleryPaths([]);
+        setSpecRows([]);
         setActiveTab('form');
     };
 
@@ -330,12 +362,20 @@ export default function ProductsIndex({
             setExistingGallery([]);
         }
 
+        const initialSpecs = item.specifications && typeof item.specifications === 'object' && !Array.isArray(item.specifications)
+            ? Object.entries(item.specifications).map(([key, value]) => ({ key, value: String(value ?? '') }))
+            : [];
+        setSpecRows(initialSpecs);
+
         setData({
             name: item.name,
             sku: item.sku || '',
             sub_category_id: item.sub_category_id,
             brand_id: item.brand_id || '',
             description: item.description || '',
+            specifications: item.specifications || {},
+            faqs: Array.isArray(item.faqs) ? item.faqs : [],
+            returns_policy: item.returns_policy || '',
             is_featured: !!item.is_featured,
             is_deal_of_week: !!item.is_deal_of_week,
             deal_sort_order: item.deal_sort_order || 0,
@@ -831,6 +871,92 @@ export default function ProductsIndex({
                                         </select>
                                         <button type="button" className="btn btn-outline-primary" onClick={addHighlightTag}>Add Chip</button>
                                     </div>
+                                </div>
+                            </div>
+
+                            {/* Product Accordions: Product Highlights, FAQs & Returns Policy */}
+                            <div className="border rounded p-3 bg-light-subtle mb-4">
+                                <h6 className="fw-bold text-dark mb-1">Mobile Accordions (Product Highlights, FAQs & Returns Policy)</h6>
+                                <small className="text-muted d-block mb-3">
+                                    These sections appear as expandable accordions on the Customer Mobile App product page (alongside Product Description above).
+                                </small>
+
+                                {/* 1. Product Highlights (Specifications Key-Value) */}
+                                <div className="mb-3">
+                                    <div className="d-flex justify-content-between align-items-center mb-2">
+                                        <label className="form-label fw-semibold mb-0">Product Highlights (Key / Value)</label>
+                                        <button type="button" className="btn btn-sm btn-outline-primary" onClick={addSpecRow}>
+                                            + Add Highlight
+                                        </button>
+                                    </div>
+                                    {specRows.map((row, idx) => (
+                                        <div className="row g-2 align-items-center mb-2" key={idx}>
+                                            <div className="col-md-4">
+                                                <input
+                                                    type="text"
+                                                    className="form-control form-control-sm"
+                                                    placeholder="e.g. Voltage Grade"
+                                                    value={row.key}
+                                                    onChange={(e) => updateSpecRow(idx, 'key', e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="col-md-7">
+                                                <input
+                                                    type="text"
+                                                    className="form-control form-control-sm"
+                                                    placeholder="e.g. Up to 1100 V"
+                                                    value={row.value}
+                                                    onChange={(e) => updateSpecRow(idx, 'value', e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="col-md-1">
+                                                <button type="button" className="btn btn-sm btn-outline-danger w-100" onClick={() => removeSpecRow(idx)}>×</button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {/* 2. FAQs */}
+                                <div className="mb-3">
+                                    <div className="d-flex justify-content-between align-items-center mb-2">
+                                        <label className="form-label fw-semibold mb-0">FAQs (Question & Answer)</label>
+                                        <button type="button" className="btn btn-sm btn-outline-primary" onClick={addFaqRow}>
+                                            + Add FAQ
+                                        </button>
+                                    </div>
+                                    {(data.faqs || []).map((faq, idx) => (
+                                        <div className="border rounded p-2 mb-2 bg-white" key={idx}>
+                                            <div className="d-flex gap-2 mb-2">
+                                                <input
+                                                    type="text"
+                                                    className="form-control form-control-sm"
+                                                    placeholder="Question (e.g. What does FR stand for?)"
+                                                    value={faq.question || ''}
+                                                    onChange={(e) => updateFaqRow(idx, 'question', e.target.value)}
+                                                />
+                                                <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeFaqRow(idx)}>×</button>
+                                            </div>
+                                            <textarea
+                                                rows="2"
+                                                className="form-control form-control-sm"
+                                                placeholder="Answer..."
+                                                value={faq.answer || ''}
+                                                onChange={(e) => updateFaqRow(idx, 'answer', e.target.value)}
+                                            ></textarea>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {/* 3. Returns & Exchange Policy */}
+                                <div>
+                                    <label className="form-label fw-semibold">Returns & Exchange Policy</label>
+                                    <textarea
+                                        rows="2"
+                                        className="form-control form-control-sm"
+                                        placeholder="e.g. 100% genuine ISI-certified stock. Eligible for immediate replacement if damaged in transit."
+                                        value={data.returns_policy}
+                                        onChange={(e) => setData('returns_policy', e.target.value)}
+                                    ></textarea>
                                 </div>
                             </div>
 

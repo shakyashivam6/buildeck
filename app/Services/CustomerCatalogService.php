@@ -353,6 +353,37 @@ class CustomerCatalogService
                 'base_uom_symbol' => $product->baseUom?->symbol,
                 'description' => $product->description,
                 'specifications' => $product->specifications,
+                'faqs' => $product->faqs ?? [],
+                'returns_policy' => $product->returns_policy,
+                'highlight_tags' => $product->highlight_tags ?? [],
+                'tax_label' => $product->tax_label ?: 'Incl GST',
+                'variant_attributes_schema' => $product->variant_attributes_schema ?? [],
+                'accordions' => [
+                    [
+                        'key' => 'product_highlights',
+                        'title' => 'Product Highlights',
+                        'type' => 'key_value',
+                        'content' => $product->specifications ?? [],
+                    ],
+                    [
+                        'key' => 'product_description',
+                        'title' => 'Product Description',
+                        'type' => 'text',
+                        'content' => $product->description ?? '',
+                    ],
+                    [
+                        'key' => 'faqs',
+                        'title' => 'FAQs',
+                        'type' => 'faq_list',
+                        'content' => $product->faqs ?? [],
+                    ],
+                    [
+                        'key' => 'returns_exchange_policy',
+                        'title' => 'Returns & Exchange Policy',
+                        'type' => 'text',
+                        'content' => $product->returns_policy ?? 'Standard 100% genuine replacement guarantee for damaged or defective items.',
+                    ],
+                ],
             ],
             'nearby_vendors' => $nearbyVendors,
         ];

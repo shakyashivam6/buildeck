@@ -58,6 +58,8 @@ class Product extends Model
         'sku',
         'description',
         'specifications',
+        'faqs',
+        'returns_policy',
         'variant_attributes_schema',
         'packing_rule_desc',
         'cover_image',
@@ -80,6 +82,7 @@ class Product extends Model
     {
         return [
             'specifications' => 'array',
+            'faqs' => 'array',
             'variant_attributes_schema' => 'array',
             'gallery_images' => 'array',
             'highlight_tags' => 'array',
