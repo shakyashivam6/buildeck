@@ -617,7 +617,7 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
             {/* Sub-Category Modal (Create & Edit) */}
             {showSubModal && (
                 <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-                    <div className="modal-dialog">
+                    <div className="modal-dialog modal-fullscreen modal-dialog-scrollable">
                         <div className="modal-content">
                             <div className="modal-header d-flex justify-content-between align-items-center">
                                 <div className="d-flex align-items-center gap-2">
@@ -631,8 +631,8 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
                                 </div>
                                 <button type="button" className="btn-close" onClick={() => setShowSubModal(false)}></button>
                             </div>
-                            <form onSubmit={submitSubCategory}>
-                                <div className="modal-body">
+                            <form onSubmit={submitSubCategory} className="d-flex flex-column flex-grow-1 overflow-hidden">
+                                <div className="modal-body overflow-auto">
                                     <div className="mb-3">
                                         <label className="form-label fw-semibold">Parent Category <span className="text-danger">*</span></label>
                                         <SearchableSelect
