@@ -75,14 +75,37 @@ class DynamicVariantAndDealsTest extends TestCase
             ->assertJsonCount(0, 'data.variant_selector.filter_attributes')
             ->assertJsonCount(4, 'data.variant_selector.variants');
 
-        // 4. Vendor Mobile API: Catalog & My Inventory
+        // 4. Vendor Mobile API: Catalog, Filter Options & My Inventory Filters
         Sanctum::actingAs($vendorUser);
         $this->getJson('/api/vendor/products/catalog')
             ->assertOk()
             ->assertJsonPath('res', 'success');
 
-        $this->getJson('/api/vendor/products/my-inventory')
+        $filterRes = $this->getJson('/api/vendor/products/filter-options?scope=inventory')
             ->assertOk()
             ->assertJsonPath('res', 'success');
+        $firstCatId = $filterRes->json('data.categories.0.id');
+        $firstSubCatId = $filterRes->json('data.categories.0.sub_categories.0.id');
+
+        $this->getJson("/api/vendor/products/my-inventory?category_id={$firstCatId}&sub_category_id={$firstSubCatId}")
+            ->assertOk()
+            ->assertJsonPath('res', 'success');
+
+        // 5. Customer Wallet API & Config/Profile
+        $customerRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
+        $customerUser = User::factory()->create([
+            'mobile' => '9876543211',
+            'role' => 'customer',
+        ]);
+        Sanctum::actingAs($customerUser);
+
+        $this->getJson('/api/customer/wallet')
+            ->assertOk()
+            ->assertJsonPath('data.wallet_balance', 0)
+            ->assertJsonPath('data.is_wallet_enabled', false);
+
+        $this->getJson('/api/customer/profile')
+            ->assertOk()
+            ->assertJsonPath('data.user.wallet.is_enabled', false);
     }
 }

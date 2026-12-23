@@ -74,36 +74,52 @@ export default function ProductsIndex({
         ],
     });
 
-    const [attributeBuilder, setAttributeBuilder] = useState([]);
     const [newTagLabel, setNewTagLabel] = useState('');
     const [newTagType, setNewTagType] = useState('neutral');
 
-    const addAttributeRow = () => {
-        setAttributeBuilder([...attributeBuilder, { name: '', valuesText: '' }]);
+    const selectedSubCategory = useMemo(
+        () => subCategories.find((s) => s.id === parseInt(data.sub_category_id)) || null,
+        [data.sub_category_id, subCategories]
+    );
+
+    const subVariantTemplate = useMemo(
+        () => (Array.isArray(selectedSubCategory?.variant_attributes_template)
+            ? selectedSubCategory.variant_attributes_template
+            : []),
+        [selectedSubCategory]
+    );
+
+    const updateVariantAttributeInRow = (rowIndex, attrName, attrValue) => {
+        const updated = [...data.pricing_matrix];
+        const currentAttrs = { ...(updated[rowIndex].variant_attributes || {}) };
+        if (attrValue) {
+            currentAttrs[attrName] = attrValue;
+        } else {
+            delete currentAttrs[attrName];
+        }
+        const orderedLabel = subVariantTemplate
+            .map((t) => currentAttrs[t.name])
+            .filter(Boolean)
+            .join(' • ');
+
+        updated[rowIndex] = {
+            ...updated[rowIndex],
+            variant_attributes: Object.keys(currentAttrs).length > 0 ? currentAttrs : null,
+            variant_label: orderedLabel || updated[rowIndex].variant_label || '',
+        };
+        setData('pricing_matrix', updated);
     };
 
-    const removeAttributeRow = (idx) => {
-        const updated = attributeBuilder.filter((_, i) => i !== idx);
-        setAttributeBuilder(updated);
-    };
-
-    const updateAttributeRow = (idx, field, val) => {
-        const updated = [...attributeBuilder];
-        updated[idx] = { ...updated[idx], [field]: val };
-        setAttributeBuilder(updated);
-    };
-
-    const generateVariantMatrix = () => {
-        const validAttrs = attributeBuilder
+    const generateVariantMatrixFromSubCategory = () => {
+        const validAttrs = subVariantTemplate
             .map((a) => ({
-                name: a.name.trim(),
-                values: a.valuesText.split(',').map((v) => v.trim()).filter(Boolean),
+                name: a.name?.trim(),
+                values: Array.isArray(a.values) ? a.values.filter(Boolean) : [],
             }))
             .filter((a) => a.name && a.values.length > 0);
 
         if (validAttrs.length === 0) return;
 
-        // Cartesian product
         let combos = [{}];
         for (const attr of validAttrs) {
             const next = [];
@@ -168,17 +184,25 @@ export default function ProductsIndex({
 
     const handleSubCategoryChange = (subCatId) => {
         const selected = subCategories.find(s => s.id === parseInt(subCatId));
+        const template = Array.isArray(selected?.variant_attributes_template)
+            ? selected.variant_attributes_template
+            : [];
         setData({
             ...data,
             sub_category_id: subCatId,
+            variant_attributes_schema: template.map((a) => a.name).filter(Boolean),
             pricing_matrix: [
                 {
                     uom_id: selected ? selected.default_base_uom_id : '',
                     variant_label: '',
+                    variant_attributes: null,
+                    variant_image: null,
+                    variant_image_path: '',
                     conversion_factor: 1.0,
                     selling_price: '',
                     mrp: '',
                     bulk_discount_price: '',
+                    bulk_min_qty: '',
                     allow_loose_sale: selected ? !!selected.allows_loose_by_default : false,
                     min_order_qty: 1,
                     step_qty: 1,
@@ -305,21 +329,6 @@ export default function ProductsIndex({
         } else {
             setExistingGallery([]);
         }
-
-        setAttributeBuilder(
-            Array.isArray(item.variant_attributes_schema)
-                ? item.variant_attributes_schema.map((name) => {
-                    const vals = Array.from(
-                        new Set(
-                            (item.uom_prices || [])
-                                .map((p) => p.variant_attributes?.[name])
-                                .filter(Boolean)
-                        )
-                    );
-                    return { name, valuesText: vals.join(', ') };
-                })
-                : []
-        );
 
         setData({
             name: item.name,
@@ -825,51 +834,6 @@ export default function ProductsIndex({
                                 </div>
                             </div>
 
-                            {/* Dynamic Variant Attributes Generator */}
-                            <div className="border rounded p-3 bg-light-subtle mb-4">
-                                <div className="d-flex justify-content-between align-items-center mb-2">
-                                    <div>
-                                        <h6 className="fw-bold mb-0">Dynamic Variant Attributes (Optional — 0, 1, 2, 3+ Levels)</h6>
-                                        <small className="text-muted">First attributes become filter pills; last attribute becomes purchasable rows.</small>
-                                    </div>
-                                    <div className="d-flex gap-2">
-                                        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={addAttributeRow}>
-                                            + Add Attribute
-                                        </button>
-                                        {attributeBuilder.length > 0 && (
-                                            <button type="button" className="btn btn-primary btn-sm" onClick={generateVariantMatrix}>
-                                                Generate Combinations
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                                {attributeBuilder.map((attr, idx) => (
-                                    <div className="row g-2 align-items-center mb-2" key={idx}>
-                                        <div className="col-md-3">
-                                            <input
-                                                type="text"
-                                                className="form-control form-control-sm"
-                                                placeholder="Attribute (e.g. Coil Size)"
-                                                value={attr.name}
-                                                onChange={(e) => updateAttributeRow(idx, 'name', e.target.value)}
-                                            />
-                                        </div>
-                                        <div className="col-md-8">
-                                            <input
-                                                type="text"
-                                                className="form-control form-control-sm"
-                                                placeholder="Comma-separated values (e.g. 90 Meters, 180 Meters)"
-                                                value={attr.valuesText}
-                                                onChange={(e) => updateAttributeRow(idx, 'valuesText', e.target.value)}
-                                            />
-                                        </div>
-                                        <div className="col-md-1">
-                                            <button type="button" className="btn btn-sm btn-outline-danger w-100" onClick={() => removeAttributeRow(idx)}>×</button>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-
                             {/* Section 2: Product Images & Media */}
                             <h6 className="fw-bold text-dark border-bottom pb-2 mb-3">
                                 2. Product Images (Cover & Gallery)
@@ -1017,6 +981,15 @@ export default function ProductsIndex({
                                         onClick={() => setShowProductTraining(true)}
                                         label="Matrix Training"
                                     />
+                                    {subVariantTemplate.length > 0 && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline-info btn-sm"
+                                            onClick={generateVariantMatrixFromSubCategory}
+                                        >
+                                            <i className="ri-magic-line me-1"></i> Generate All Combinations
+                                        </button>
+                                    )}
                                     <button type="button" className="btn btn-outline-primary btn-sm" onClick={addMatrixRow}>
                                         <i className="ri-add-line me-1"></i> Add Unit Tier
                                     </button>
@@ -1103,22 +1076,34 @@ export default function ProductsIndex({
                                                         valueKey="id"
                                                     />
                                                 </td>
-                                                <td style={{ minWidth: '170px' }}>
-                                                    <input
-                                                        type="text"
-                                                        className="form-control form-control-sm"
-                                                        placeholder="e.g. 1 Kg Pack / 12m"
-                                                        value={row.variant_label || ''}
-                                                        onChange={(e) => updateMatrixRow(index, 'variant_label', e.target.value)}
-                                                    />
-                                                    {row.variant_attributes && (
-                                                        <div className="d-flex flex-wrap gap-1 mt-1">
-                                                            {Object.entries(row.variant_attributes).map(([k, v]) => (
-                                                                <span key={k} className="badge bg-info-subtle text-info-emphasis" style={{ fontSize: '10px' }}>
-                                                                    {k}: {v}
-                                                                </span>
+                                                <td style={{ minWidth: '210px' }}>
+                                                    {subVariantTemplate.length > 0 ? (
+                                                        <div className="d-flex flex-column gap-1">
+                                                            {subVariantTemplate.map((attr) => (
+                                                                <select
+                                                                    key={attr.name}
+                                                                    className="form-select form-select-sm"
+                                                                    value={row.variant_attributes?.[attr.name] || ''}
+                                                                    onChange={(e) => updateVariantAttributeInRow(index, attr.name, e.target.value)}
+                                                                >
+                                                                    <option value="">Select {attr.name}...</option>
+                                                                    {(attr.values || []).map((val) => (
+                                                                        <option key={val} value={val}>{attr.name}: {val}</option>
+                                                                    ))}
+                                                                </select>
                                                             ))}
+                                                            {row.variant_label && (
+                                                                <small className="text-muted">{row.variant_label}</small>
+                                                            )}
                                                         </div>
+                                                    ) : (
+                                                        <input
+                                                            type="text"
+                                                            className="form-control form-control-sm"
+                                                            placeholder="e.g. 1 Kg Pack / 12m"
+                                                            value={row.variant_label || ''}
+                                                            onChange={(e) => updateMatrixRow(index, 'variant_label', e.target.value)}
+                                                        />
                                                     )}
                                                     <input
                                                         type="file"

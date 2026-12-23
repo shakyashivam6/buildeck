@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\CustomerCartController;
 use App\Http\Controllers\Api\CustomerOrderController;
 use App\Http\Controllers\Api\CustomerProductCatalogController;
+use App\Http\Controllers\Api\CustomerWalletController;
 use App\Http\Controllers\Api\FcmTokenController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\VendorAuthController;
@@ -40,6 +41,7 @@ Route::prefix('vendor')->group(function () {
 
         // Vendor Product & Stock Management
         Route::prefix('products')->group(function () {
+            Route::get('filter-options', [VendorProductManagementController::class, 'filterOptions']);
             Route::get('catalog', [VendorProductManagementController::class, 'catalog']);
             Route::get('my-inventory', [VendorProductManagementController::class, 'myInventory']);
             Route::post('add-to-inventory', [VendorProductManagementController::class, 'addToInventory']);
@@ -104,6 +106,9 @@ Route::prefix('customer')->group(function () {
         Route::get('addresses', [CustomerAddressController::class, 'index']);
         Route::post('addresses', [CustomerAddressController::class, 'store']);
         Route::post('addresses/{id}/select', [CustomerAddressController::class, 'select']);
+
+        // Customer Wallet (Placeholder-ready; activation & top-up in future phase)
+        Route::get('wallet', [CustomerWalletController::class, 'index']);
 
     });
 });

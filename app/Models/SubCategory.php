@@ -39,6 +39,7 @@ class SubCategory extends Model
         'code',
         'slug',
         'spec_template',
+        'variant_attributes_template',
         'packing_rule_desc',
         'allows_loose_by_default',
         'display_order',
@@ -54,6 +55,7 @@ class SubCategory extends Model
     {
         return [
             'spec_template' => 'array',
+            'variant_attributes_template' => 'array',
             'allows_loose_by_default' => 'boolean',
             'display_order' => 'integer',
             'is_active' => 'boolean',

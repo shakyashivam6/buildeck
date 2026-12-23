@@ -240,6 +240,10 @@ class CustomerProductCatalogController extends Controller
     {
         return $this->successResponse('Configuration fetched successfully.', [
             'support' => SupportSetting::current()->toApiArray(),
+            'wallet' => [
+                'is_enabled' => false,
+                'currency' => 'INR',
+            ],
         ]);
     }
 

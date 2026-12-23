@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Vendor\AddStockRequest;
 use App\Http\Requests\Api\Vendor\AddToInventoryRequest;
 use App\Http\Requests\Api\Vendor\UpdateVendorProductRequest;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\VendorProduct;
 use App\Models\VendorProductUom;
@@ -206,6 +207,22 @@ class VendorProductManagementController extends Controller
             });
         }
 
+        // Filter by Sub-Category
+        if ($request->filled('sub_category_id')) {
+            $subCategoryId = $request->integer('sub_category_id');
+            $query->whereHas('product', function ($q) use ($subCategoryId) {
+                $q->where('sub_category_id', $subCategoryId);
+            });
+        }
+
+        // Filter by Category
+        if ($request->filled('category_id')) {
+            $categoryId = $request->integer('category_id');
+            $query->whereHas('product.subCategory', function ($q) use ($categoryId) {
+                $q->where('category_id', $categoryId);
+            });
+        }
+
         // Availability filter
         if ($request->filled('is_available')) {
             $query->where('is_available', $request->boolean('is_available'));
@@ -231,7 +248,9 @@ class VendorProductManagementController extends Controller
                 'product_id' => $vp->product_id,
                 'name' => $product?->name,
                 'sku' => $product?->sku,
+                'category_id' => $product?->subCategory?->category_id,
                 'category' => $product?->subCategory?->category?->name,
+                'sub_category_id' => $product?->sub_category_id,
                 'sub_category' => $product?->subCategory?->name,
                 'brand' => $product?->brand?->name,
                 'base_uom' => $product?->baseUom?->name,
@@ -272,6 +291,67 @@ class VendorProductManagementController extends Controller
         $vendorProducts->setCollection($transformedData);
 
         return $this->successResponse('Vendor inventory fetched successfully.', $vendorProducts);
+    }
+
+    /**
+     * Get Category & Sub-Category filter options for the mobile floating filter button.
+     *
+     * GET /api/vendor/products/filter-options?scope=inventory|catalog
+     */
+    public function filterOptions(Request $request): JsonResponse
+    {
+        $vendor = $this->getVendorProfile($request);
+        if (! $vendor) {
+            return $this->errorResponse('Unauthorized vendor account or account pending approval.', 403);
+        }
+
+        $scope = $request->string('scope', 'inventory')->toString();
+
+        $categories = Category::with(['subCategories' => function ($q) {
+            $q->where('is_active', true)->orderBy('display_order')->orderBy('name');
+        }])
+            ->where('is_active', true)
+            ->orderBy('display_order')
+            ->orderBy('name')
+            ->get();
+
+        // Count vendor inventory items per sub_category_id
+        $inventoryCounts = VendorProduct::join('products', 'vendor_products.product_id', '=', 'products.id')
+            ->where('vendor_products.vendor_id', $vendor->id)
+            ->whereNull('vendor_products.deleted_at')
+            ->selectRaw('products.sub_category_id, COUNT(*) as total')
+            ->groupBy('products.sub_category_id')
+            ->pluck('total', 'sub_category_id');
+
+        $payload = $categories->map(function (Category $category) use ($inventoryCounts, $scope) {
+            $subCats = $category->subCategories->map(function ($sub) use ($inventoryCounts) {
+                return [
+                    'id' => $sub->id,
+                    'name' => $sub->name,
+                    'inventory_count' => (int) ($inventoryCounts[$sub->id] ?? 0),
+                ];
+            });
+
+            if ($scope === 'inventory') {
+                $subCats = $subCats->filter(fn ($s) => $s['inventory_count'] > 0)->values();
+            }
+
+            return [
+                'id' => $category->id,
+                'name' => $category->name,
+                'inventory_count' => (int) $subCats->sum('inventory_count'),
+                'sub_categories' => $subCats->values(),
+            ];
+        });
+
+        if ($scope === 'inventory') {
+            $payload = $payload->filter(fn ($c) => $c['inventory_count'] > 0)->values();
+        }
+
+        return $this->successResponse('Filter options fetched successfully.', [
+            'scope' => $scope,
+            'categories' => $payload->values(),
+        ]);
     }
 
     /**

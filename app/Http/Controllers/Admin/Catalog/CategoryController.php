@@ -153,7 +153,18 @@ class CategoryController extends Controller
             'packing_rule_desc' => ['nullable', 'string'],
             'allows_loose_by_default' => ['boolean'],
             'display_order' => ['nullable', 'integer'],
+            'variant_attributes_template' => ['nullable', 'array'],
+            'variant_attributes_template.*.name' => ['required_with:variant_attributes_template', 'string', 'max:80'],
+            'variant_attributes_template.*.values' => ['required_with:variant_attributes_template', 'array', 'min:1'],
+            'variant_attributes_template.*.values.*' => ['required', 'string', 'max:120'],
         ]);
+
+        $variantTemplate = ! empty($validated['variant_attributes_template'])
+            ? array_values(array_map(fn ($attr) => [
+                'name' => trim((string) $attr['name']),
+                'values' => array_values(array_filter(array_map('trim', $attr['values']))),
+            ], $validated['variant_attributes_template']))
+            : null;
 
         SubCategory::create([
             'category_id' => $validated['category_id'],
@@ -161,6 +172,7 @@ class CategoryController extends Controller
             'name' => $validated['name'],
             'code' => strtoupper($validated['code']),
             'slug' => Str::slug($validated['name']),
+            'variant_attributes_template' => $variantTemplate,
             'packing_rule_desc' => $validated['packing_rule_desc'] ?? null,
             'allows_loose_by_default' => $validated['allows_loose_by_default'] ?? false,
             'display_order' => $validated['display_order'] ?? 0,
@@ -184,7 +196,18 @@ class CategoryController extends Controller
             'allows_loose_by_default' => ['boolean'],
             'display_order' => ['nullable', 'integer'],
             'is_active' => ['nullable', 'boolean'],
+            'variant_attributes_template' => ['nullable', 'array'],
+            'variant_attributes_template.*.name' => ['required_with:variant_attributes_template', 'string', 'max:80'],
+            'variant_attributes_template.*.values' => ['required_with:variant_attributes_template', 'array', 'min:1'],
+            'variant_attributes_template.*.values.*' => ['required', 'string', 'max:120'],
         ]);
+
+        $variantTemplate = ! empty($validated['variant_attributes_template'])
+            ? array_values(array_map(fn ($attr) => [
+                'name' => trim((string) $attr['name']),
+                'values' => array_values(array_filter(array_map('trim', $attr['values']))),
+            ], $validated['variant_attributes_template']))
+            : null;
 
         $subCategory->update([
             'category_id' => $validated['category_id'],
@@ -192,6 +215,7 @@ class CategoryController extends Controller
             'name' => $validated['name'],
             'code' => strtoupper($validated['code']),
             'slug' => Str::slug($validated['name']),
+            'variant_attributes_template' => $variantTemplate,
             'packing_rule_desc' => $validated['packing_rule_desc'] ?? null,
             'allows_loose_by_default' => $validated['allows_loose_by_default'] ?? false,
             'display_order' => $validated['display_order'] ?? $subCategory->display_order,

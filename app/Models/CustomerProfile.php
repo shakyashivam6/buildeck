@@ -9,7 +9,22 @@ class CustomerProfile extends Model
 {
     protected $fillable = [
         'user_id',
+        'wallet_balance',
+        'is_wallet_enabled',
     ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'wallet_balance' => 'decimal:2',
+            'is_wallet_enabled' => 'boolean',
+        ];
+    }
 
     public function user(): BelongsTo
     {

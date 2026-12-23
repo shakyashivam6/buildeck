@@ -36,13 +36,43 @@ class DynamicVariantProductsSeeder extends Seeder
         // Ensure Categories & SubCategories exist
         $catCement = Category::firstOrCreate(['slug' => 'cement-and-adhesives'], ['name' => 'Cement & Adhesives', 'code' => 'CEM_ADH', 'is_active' => true]);
         $subCement = SubCategory::firstOrCreate(['slug' => 'ppc-cement'], ['category_id' => $catCement->id, 'name' => 'PPC Cement', 'code' => 'PPC_CEM', 'default_base_uom_id' => $bag50->id, 'is_active' => true]);
-        $subAdhesive = SubCategory::firstOrCreate(['slug' => 'tile-adhesives-and-grouts'], ['category_id' => $catCement->id, 'name' => 'Tile Adhesives & Grouts', 'code' => 'TILE_ADH', 'default_base_uom_id' => $bag20->id, 'is_active' => true]);
+        $subAdhesive = SubCategory::updateOrCreate(['slug' => 'tile-adhesives-and-grouts'], [
+            'category_id' => $catCement->id,
+            'name' => 'Tile Adhesives & Grouts',
+            'code' => 'TILE_ADH',
+            'default_base_uom_id' => $bag20->id,
+            'is_active' => true,
+            'variant_attributes_template' => [
+                ['name' => 'Size', 'values' => ['1 Kg', '5 kg']],
+                ['name' => 'Color', 'values' => ['Snow white', 'Ivory', 'Coffee Brown', 'Steel Grey']],
+            ],
+        ]);
 
         $catElectrical = Category::firstOrCreate(['slug' => 'electrical-wires'], ['name' => 'Electricals', 'code' => 'ELECTRICAL', 'is_active' => true]);
-        $subWires = SubCategory::firstOrCreate(['slug' => 'fr-frls-wires'], ['category_id' => $catElectrical->id, 'name' => 'Electrical Wires', 'code' => 'ELEC_WIRE', 'default_base_uom_id' => $coil90->id, 'is_active' => true]);
+        $subWires = SubCategory::updateOrCreate(['slug' => 'fr-frls-wires'], [
+            'category_id' => $catElectrical->id,
+            'name' => 'Electrical Wires',
+            'code' => 'ELEC_WIRE',
+            'default_base_uom_id' => $coil90->id,
+            'is_active' => true,
+            'variant_attributes_template' => [
+                ['name' => 'Coil Size', 'values' => ['90 Meters', '180 Meters']],
+                ['name' => 'Wire Thickness', 'values' => ['1 Sqmm', '1.5 Sqmm', '2.5 Sqmm', '4 Sqmm']],
+                ['name' => 'Colour', 'values' => ['Red', 'Black', 'Blue']],
+            ],
+        ]);
 
         $catPaints = Category::firstOrCreate(['slug' => 'paints-and-coatings'], ['name' => 'Paints & Coatings', 'code' => 'PAINTS', 'is_active' => true]);
-        $subPaints = SubCategory::firstOrCreate(['slug' => 'exterior-emulsions'], ['category_id' => $catPaints->id, 'name' => 'Exterior Emulsions', 'code' => 'EXT_PAINT', 'default_base_uom_id' => $can1->id, 'is_active' => true]);
+        $subPaints = SubCategory::updateOrCreate(['slug' => 'exterior-emulsions'], [
+            'category_id' => $catPaints->id,
+            'name' => 'Exterior Emulsions',
+            'code' => 'EXT_PAINT',
+            'default_base_uom_id' => $can1->id,
+            'is_active' => true,
+            'variant_attributes_template' => [
+                ['name' => 'Pack Size', 'values' => ['1L', '4L', '10L', '20L']],
+            ],
+        ]);
 
         $catPlumbing = Category::firstOrCreate(['slug' => 'plumbing-and-sanitary'], ['name' => 'Plumbing & Sanitary', 'code' => 'PLUMBING', 'is_active' => true]);
         $subFaucets = SubCategory::firstOrCreate(['slug' => 'kitchen-sink-cocks'], ['category_id' => $catPlumbing->id, 'name' => 'Kitchen Sink Cocks', 'code' => 'SINK_COCK', 'default_base_uom_id' => $piece->id, 'is_active' => true]);

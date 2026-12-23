@@ -149,6 +149,7 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
         allows_loose_by_default: false,
         display_order: 1,
         is_active: true,
+        variant_attributes_template: [],
     });
 
     const openCreateSubModal = () => {
@@ -163,6 +164,7 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
             allows_loose_by_default: false,
             display_order: ((selectedCategory?.sub_categories?.length || 0) + 1),
             is_active: true,
+            variant_attributes_template: [],
         });
         setShowSubModal(true);
     };
@@ -178,8 +180,42 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
             allows_loose_by_default: !!sub.allows_loose_by_default,
             display_order: sub.display_order || 1,
             is_active: !!sub.is_active,
+            variant_attributes_template: Array.isArray(sub.variant_attributes_template)
+                ? sub.variant_attributes_template.map((a) => ({
+                    name: a.name || '',
+                    values: Array.isArray(a.values) ? a.values : [],
+                }))
+                : [],
         });
         setShowSubModal(true);
+    };
+
+    const addSubVariantAttr = () => {
+        subCategoryForm.setData('variant_attributes_template', [
+            ...(subCategoryForm.data.variant_attributes_template || []),
+            { name: '', values: [] },
+        ]);
+    };
+
+    const removeSubVariantAttr = (idx) => {
+        subCategoryForm.setData(
+            'variant_attributes_template',
+            (subCategoryForm.data.variant_attributes_template || []).filter((_, i) => i !== idx)
+        );
+    };
+
+    const updateSubVariantAttr = (idx, field, val) => {
+        const updated = [...(subCategoryForm.data.variant_attributes_template || [])];
+        if (field === 'valuesText') {
+            updated[idx] = {
+                ...updated[idx],
+                values: val.split(',').map((v) => v.trim()).filter(Boolean),
+                _valuesText: val,
+            };
+        } else {
+            updated[idx] = { ...updated[idx], [field]: val };
+        }
+        subCategoryForm.setData('variant_attributes_template', updated);
     };
 
     const submitSubCategory = (e) => {
@@ -650,6 +686,44 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
                                             onChange={(e) => subCategoryForm.setData('packing_rule_desc', e.target.value)}
                                             placeholder="e.g. Standard 50 Kg Moisture-Proof Bag"
                                         />
+                                    </div>
+                                    <div className="border rounded p-2 mb-3 bg-light-subtle">
+                                        <div className="d-flex justify-content-between align-items-center mb-2">
+                                            <div>
+                                                <span className="fw-semibold fs-13">Dynamic Variant Attributes (Optional)</span>
+                                                <div className="text-muted" style={{ fontSize: '11px' }}>
+                                                    Set once here (e.g. Coil Size, Wire Thickness, Colour) — products will show dropdowns automatically.
+                                                </div>
+                                            </div>
+                                            <button type="button" className="btn btn-sm btn-outline-primary" onClick={addSubVariantAttr}>
+                                                + Add Attribute
+                                            </button>
+                                        </div>
+                                        {(subCategoryForm.data.variant_attributes_template || []).map((attr, idx) => (
+                                            <div className="row g-2 align-items-center mb-2" key={idx}>
+                                                <div className="col-4">
+                                                    <input
+                                                        type="text"
+                                                        className="form-control form-control-sm"
+                                                        placeholder="Attribute (e.g. Coil Size)"
+                                                        value={attr.name}
+                                                        onChange={(e) => updateSubVariantAttr(idx, 'name', e.target.value)}
+                                                    />
+                                                </div>
+                                                <div className="col-7">
+                                                    <input
+                                                        type="text"
+                                                        className="form-control form-control-sm"
+                                                        placeholder="Values: 90 Meters, 180 Meters"
+                                                        value={attr._valuesText !== undefined ? attr._valuesText : (attr.values || []).join(', ')}
+                                                        onChange={(e) => updateSubVariantAttr(idx, 'valuesText', e.target.value)}
+                                                    />
+                                                </div>
+                                                <div className="col-1">
+                                                    <button type="button" className="btn btn-sm btn-outline-danger w-100" onClick={() => removeSubVariantAttr(idx)}>×</button>
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
                                     <div className="row g-2 mb-3">
                                         <div className="col-6">

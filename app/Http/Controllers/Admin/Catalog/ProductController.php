@@ -52,7 +52,7 @@ class ProductController extends Controller
 
         $subCategories = SubCategory::with('defaultBaseUom')
             ->orderBy('name')
-            ->get(['id', 'name', 'code', 'category_id', 'default_base_uom_id', 'spec_template', 'packing_rule_desc', 'allows_loose_by_default']);
+            ->get(['id', 'name', 'code', 'category_id', 'default_base_uom_id', 'spec_template', 'variant_attributes_template', 'packing_rule_desc', 'allows_loose_by_default']);
 
         $brands = Brand::orderBy('name')->get(['id', 'name']);
         $uoms = UnitOfMeasure::orderBy('name')->get(['id', 'name', 'code', 'symbol', 'unit_category']);
@@ -138,6 +138,12 @@ class ProductController extends Controller
         $variantSchema = ! empty($validated['variant_attributes_schema'])
             ? array_values(array_filter(array_map('trim', $validated['variant_attributes_schema'])))
             : null;
+        if (empty($variantSchema)) {
+            $subCat = SubCategory::find($validated['sub_category_id']);
+            if ($subCat && ! empty($subCat->variant_attributes_template)) {
+                $variantSchema = array_values(array_filter(array_column($subCat->variant_attributes_template, 'name')));
+            }
+        }
         $highlightTags = ! empty($validated['highlight_tags'])
             ? array_values(array_map(fn ($tag) => [
                 'label' => trim((string) $tag['label']),
@@ -306,6 +312,12 @@ class ProductController extends Controller
         $variantSchema = ! empty($validated['variant_attributes_schema'])
             ? array_values(array_filter(array_map('trim', $validated['variant_attributes_schema'])))
             : null;
+        if (empty($variantSchema)) {
+            $subCat = SubCategory::find($validated['sub_category_id']);
+            if ($subCat && ! empty($subCat->variant_attributes_template)) {
+                $variantSchema = array_values(array_filter(array_column($subCat->variant_attributes_template, 'name')));
+            }
+        }
         $highlightTags = ! empty($validated['highlight_tags'])
             ? array_values(array_map(fn ($tag) => [
                 'label' => trim((string) $tag['label']),

@@ -335,6 +335,11 @@ class CustomerAuthController extends Controller
                     'aadhaar' => $user->aadhaar,
                     'pan' => $user->pan,
                     'profile_pic' => $user->profile_pic ? asset('storage/' . $user->profile_pic) : null,
+                    'wallet' => [
+                        'balance' => (float) ($user->customerProfile?->wallet_balance ?? 0.00),
+                        'currency' => 'INR',
+                        'is_enabled' => (bool) ($user->customerProfile?->is_wallet_enabled ?? false),
+                    ],
                     'created_at' => $user->created_at,
                 ],
             ],
