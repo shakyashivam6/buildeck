@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.org.buildeck",
+      "sha256_cert_fingerprints": [
+        "AF:4E:96:2E:AF:4F:F8:32:E7:FE:13:39:F9:89:EB:F8:9B:37:DE:6F:23:26:5D:C3:E9:4E:A7:C2:66:0F:5A:1B",
+        "20:C0:54:DE:AF:A3:08:B1:2A:CE:00:AC:1D:D0:E9:75:EE:B8:7F:08:55:E4:15:70:DD:7D:07:0D:7F:F1:15:47"
+      ]
+    }
+  }
+]
