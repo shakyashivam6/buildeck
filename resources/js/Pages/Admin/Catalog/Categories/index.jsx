@@ -617,7 +617,7 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
             {/* Sub-Category Modal (Create & Edit) */}
             {showSubModal && (
                 <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-                    <div className="modal-dialog modal-fullscreen modal-dialog-scrollable">
+                    <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                         <div className="modal-content">
                             <div className="modal-header d-flex justify-content-between align-items-center">
                                 <div className="d-flex align-items-center gap-2">
@@ -633,59 +633,61 @@ export default function CategoriesIndex({ categories = [], uoms = [] }) {
                             </div>
                             <form onSubmit={submitSubCategory} className="d-flex flex-column flex-grow-1 overflow-hidden">
                                 <div className="modal-body overflow-auto">
-                                    <div className="mb-3">
-                                        <label className="form-label fw-semibold">Parent Category <span className="text-danger">*</span></label>
-                                        <SearchableSelect
-                                            options={categories}
-                                            value={subCategoryForm.data.category_id}
-                                            onChange={(val) => subCategoryForm.setData('category_id', val)}
-                                            placeholder="Select Parent Category..."
-                                            error={subCategoryForm.errors.category_id}
-                                        />
-                                        {subCategoryForm.errors.category_id && (
-                                            <div className="text-danger fs-12 mt-1">{subCategoryForm.errors.category_id}</div>
-                                        )}
-                                    </div>
-                                    <div className="mb-3">
-                                        <label className="form-label fw-semibold">Sub-Category Name <span className="text-danger">*</span></label>
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            value={subCategoryForm.data.name}
-                                            onChange={(e) => subCategoryForm.setData('name', e.target.value)}
-                                            placeholder="e.g. Cement, TMT Steel Bars, Ceramic Tiles"
-                                            required
-                                        />
-                                    </div>
-                                    <div className="mb-3">
-                                        <label className="form-label fw-semibold">Code <span className="text-danger">*</span></label>
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            value={subCategoryForm.data.code}
-                                            onChange={(e) => subCategoryForm.setData('code', e.target.value.toUpperCase())}
-                                            placeholder="e.g. SUB_CEMENT"
-                                            required
-                                        />
-                                    </div>
-                                    <div className="mb-3">
-                                        <label className="form-label fw-semibold">Default Base UOM <span className="text-danger">*</span></label>
-                                        <SearchableSelect
-                                            options={formattedUoms}
-                                            value={subCategoryForm.data.default_base_uom_id}
-                                            onChange={(val) => subCategoryForm.setData('default_base_uom_id', val)}
-                                            placeholder="Search and Select Base Unit..."
-                                        />
-                                    </div>
-                                    <div className="mb-3">
-                                        <label className="form-label fw-semibold">Packing / Sizing Rule Description</label>
-                                        <input
-                                            type="text"
-                                            className="form-control"
-                                            value={subCategoryForm.data.packing_rule_desc}
-                                            onChange={(e) => subCategoryForm.setData('packing_rule_desc', e.target.value)}
-                                            placeholder="e.g. Standard 50 Kg Moisture-Proof Bag"
-                                        />
+                                    <div className="row g-3 mb-3">
+                                        <div className="col-md-6">
+                                            <label className="form-label fw-semibold">Parent Category <span className="text-danger">*</span></label>
+                                            <SearchableSelect
+                                                options={categories}
+                                                value={subCategoryForm.data.category_id}
+                                                onChange={(val) => subCategoryForm.setData('category_id', val)}
+                                                placeholder="Select Parent Category..."
+                                                error={subCategoryForm.errors.category_id}
+                                            />
+                                            {subCategoryForm.errors.category_id && (
+                                                <div className="text-danger fs-12 mt-1">{subCategoryForm.errors.category_id}</div>
+                                            )}
+                                        </div>
+                                        <div className="col-md-6">
+                                            <label className="form-label fw-semibold">Default Base UOM <span className="text-danger">*</span></label>
+                                            <SearchableSelect
+                                                options={formattedUoms}
+                                                value={subCategoryForm.data.default_base_uom_id}
+                                                onChange={(val) => subCategoryForm.setData('default_base_uom_id', val)}
+                                                placeholder="Search and Select Base Unit..."
+                                            />
+                                        </div>
+                                        <div className="col-md-6">
+                                            <label className="form-label fw-semibold">Sub-Category Name <span className="text-danger">*</span></label>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                value={subCategoryForm.data.name}
+                                                onChange={(e) => subCategoryForm.setData('name', e.target.value)}
+                                                placeholder="e.g. Cement, TMT Steel Bars, Ceramic Tiles"
+                                                required
+                                            />
+                                        </div>
+                                        <div className="col-md-6">
+                                            <label className="form-label fw-semibold">Code <span className="text-danger">*</span></label>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                value={subCategoryForm.data.code}
+                                                onChange={(e) => subCategoryForm.setData('code', e.target.value.toUpperCase())}
+                                                placeholder="e.g. SUB_CEMENT"
+                                                required
+                                            />
+                                        </div>
+                                        <div className="col-12">
+                                            <label className="form-label fw-semibold">Packing / Sizing Rule Description</label>
+                                            <input
+                                                type="text"
+                                                className="form-control"
+                                                value={subCategoryForm.data.packing_rule_desc}
+                                                onChange={(e) => subCategoryForm.setData('packing_rule_desc', e.target.value)}
+                                                placeholder="e.g. Standard 50 Kg Moisture-Proof Bag"
+                                            />
+                                        </div>
                                     </div>
                                     <div className="border rounded p-2 mb-3 bg-light-subtle">
                                         <div className="d-flex justify-content-between align-items-center mb-2">
