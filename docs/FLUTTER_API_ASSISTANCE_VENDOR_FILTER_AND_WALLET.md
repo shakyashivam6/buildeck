@@ -62,6 +62,23 @@ Each item in `data.data[]` now also returns `category_id`, `category`, `sub_cate
   2. **Sub-Category** chips/list (filtered by the selected Category).
   3. **Apply** & **Clear All** buttons → re-fetch `GET /api/vendor/products/my-inventory?category_id=...&sub_category_id=...`.
 
+### 1.3 Remove Product from Vendor Inventory
+**Endpoint:** `POST /api/vendor/products/{vendorProductId}/remove` *(or `DELETE /api/vendor/products/{vendorProductId}`)*  
+**Headers:** `Authorization: Bearer <vendor_token>`
+
+#### Response
+```json
+{
+  "auth_status": true,
+  "res": "success",
+  "msg": "Product removed from your inventory successfully.",
+  "data": {
+    "vendor_product_id": 12,
+    "product_id": 11
+  }
+}
+```
+
 ---
 
 ## Part 2: Customer App — Wallet Option (Placeholder-Ready)

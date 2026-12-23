@@ -48,6 +48,8 @@ Route::prefix('vendor')->group(function () {
             Route::post('{id}/update', [VendorProductManagementController::class, 'updateStockAndAmount']);
             Route::post('{id}/add-stock', [VendorProductManagementController::class, 'addStock']);
             Route::post('{id}/toggle-status', [VendorProductManagementController::class, 'toggleStatus']);
+            Route::post('{id}/remove', [VendorProductManagementController::class, 'removeFromInventory']);
+            Route::delete('{id}', [VendorProductManagementController::class, 'removeFromInventory']);
             Route::get('{id}/stock-ledger', [VendorProductManagementController::class, 'stockLedger']);
         });
 

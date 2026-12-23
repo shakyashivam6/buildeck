@@ -87,9 +87,15 @@ class DynamicVariantAndDealsTest extends TestCase
         $firstCatId = $filterRes->json('data.categories.0.id');
         $firstSubCatId = $filterRes->json('data.categories.0.sub_categories.0.id');
 
-        $this->getJson("/api/vendor/products/my-inventory?category_id={$firstCatId}&sub_category_id={$firstSubCatId}")
+        $invRes = $this->getJson("/api/vendor/products/my-inventory?category_id={$firstCatId}&sub_category_id={$firstSubCatId}")
             ->assertOk()
             ->assertJsonPath('res', 'success');
+
+        $vendorProductId = $invRes->json('data.data.0.vendor_product_id');
+        $this->postJson("/api/vendor/products/{$vendorProductId}/remove")
+            ->assertOk()
+            ->assertJsonPath('res', 'success')
+            ->assertJsonPath('data.vendor_product_id', $vendorProductId);
 
         // 5. Customer Wallet API & Config/Profile
         $customerRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);

@@ -693,4 +693,32 @@ class VendorProductManagementController extends Controller
             'transactions' => $ledgers,
         ]);
     }
+
+    /**
+     * Remove a product from the vendor's inventory (soft delete).
+     *
+     * POST /api/vendor/products/{id}/remove
+     * DELETE /api/vendor/products/{id}
+     */
+    public function removeFromInventory(Request $request, int $id): JsonResponse
+    {
+        $vendor = $this->getVendorProfile($request);
+        if (! $vendor) {
+            return $this->errorResponse('Unauthorized vendor account or account pending approval.', 403);
+        }
+
+        $vendorProduct = VendorProduct::where('vendor_id', $vendor->id)->find($id);
+        if (! $vendorProduct) {
+            return $this->errorResponse('Vendor product not found in your inventory.', 404);
+        }
+
+        $productId = $vendorProduct->product_id;
+        $vendorProduct->uomPrices()->update(['is_active' => false]);
+        $vendorProduct->delete();
+
+        return $this->successResponse('Product removed from your inventory successfully.', [
+            'vendor_product_id' => $id,
+            'product_id' => $productId,
+        ]);
+    }
 }
